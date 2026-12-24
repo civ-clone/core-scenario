@@ -28,7 +28,8 @@ every rule of your own, so that anything can switch it off.
   `scenarioRules` makes the `PickGenerator` rule that picks it. The setup's size and grid are ignored: in the test,
   the setup asked for 60×40 and the world was the map's 40×30.
 - **Never register the generator in the game's `GeneratorRegistry`**: random games draw from there.
-- **A generator returns terrain only.** It can't place huts, roads, cities or rivers along tile edges. In
+- **A generator returns terrain only.** It can't place huts, roads, cities or rivers along tile edges: roads and
+  the like are the description's `tileImprovements`, below. In
   Civilization a river is a terrain, so that much is in the map.
 - **Grids.** `square` at any size; `staggered-iso` and `hex-odd-r` need an even height where the map goes round north
   to south, and take any height where it has a north and a south edge.
@@ -161,6 +162,14 @@ city on that land is a sighting, not contact. Two seats have met only if a relat
 
 A city's `size` is at most 50 (`MAX_CITY_SIZE`): it is grown a citizen at a time.
 
+**Roads and the like** go in the description's `tileImprovements`, each tile with the classes built there. They are
+made as Civilization gives a new city's tile its road (`civ1-city/Rules/City/created.ts`): constructed on the tile and
+registered in the game's `tileImprovements`. They are built before any city, so the land a city's player is shown has
+them on it. The glue need do nothing: the classes are the rule set's own (civ1-world's `Road`, `Irrigation`, `Mine`),
+which the scenario's data imports, and `placeOpening` refuses one that isn't in the game's
+`availableTileImprovements`. Nothing checks that the terrain could take it, and a city founded on a tile still gets
+what the rule set gives a city's tile.
+
 Not in `placeOpening`: showing a player part of the map from the start, which the glue can do with
 `game.playerWorlds.getByPlayer(player).register(...tiles)`. Not possible by any means found: painting borders, which
 only exist with the Culture add-on and follow its culture.
@@ -171,8 +180,14 @@ only exist with the Culture add-on and follow its culture.
   survives a save and a load.
 - A game counts turn 0 while it is set up, and the year is asked for then. It is the calendar's first year, as it is
   on turn 1, and never a year before the calendar begins.
-- `scenarioRules` ends the game with the turn that reaches the calendar's last year, for the reason `date` and with
-  no winner.
+- `scenarioRules` ends the game with the turn that reaches the calendar's last year, with no winner, for the reason
+  `scenario-ended`, or for the calendar's `lastYearReason` if it has one (lower-case words joined by hyphens).
+- **The reason is the scenario's own, never Civilization's `date`.** web-renderer tells an ending by its reason, and
+  `date` is told in Civilization's words, six thousand years and all. For a reason it doesn't know it still scores
+  the game, rates it, offers a place in the hall of fame and offers to keep playing: only `destroyed` is treated
+  otherwise. Nothing in civ1-game-end asks what the reason is, and no winner is worked out: it is `null`. The host
+  must supply `GameOver.<reason>.title`, `GameOver.<reason>.body` and `HallOfFame.reason.<reason>`. This is read
+  from the code, and not tried with a person playing.
 - **Civilization's own end date still stands** (`civ1-game-end:turn/end/date`). It asks the game's year, which is now
   the scenario's, and ends the game from 2020 to 2100 by difficulty. A calendar that never reaches 2020 never meets
   it. One that does, with a later last year or none, is ended there by Civilization unless the glue disables or

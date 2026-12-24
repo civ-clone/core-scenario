@@ -20,7 +20,7 @@ import Generator from '@civ-clone/core-world-generator/Generator';
 import PickGenerator from '@civ-clone/core-world-generator/Rules/PickGenerator';
 import PickStartTile from '@civ-clone/core-world-generator/Rules/PickStartTile';
 import Player from '@civ-clone/core-player/Player';
-import { ScenarioError } from '../checks';
+import { ScenarioError, checkScenario } from '../checks';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import Tile from '@civ-clone/core-world/Tile';
 import World from '@civ-clone/core-world/World';
@@ -223,6 +223,62 @@ describe('scenarioRules', (): void => {
       expect(game.rules.getById(scenarioRuleIds(without.id).year)).null;
     });
 
+    it('ends it for the calendar’s own reason, where it gives one', (): void => {
+      const game = new Game(),
+        described = scenario();
+
+      described.calendar!.lastYearReason = 'han-restored';
+
+      game.rules.register(...scenarioRules(described, game));
+
+      [1, 2, 3, 4].forEach((): void => {
+        game.turn.increment();
+        game.rules.process(End, game.turn);
+      });
+
+      expect(game.gameResult.get()?.reason()).equal('han-restored');
+      expect(game.gameResult.get()?.winner()).null;
+    });
+
+    it('refuses a reason that is not lower-case words joined by hyphens', (): void => {
+      const problemsWith = (lastYearReason: any): string[] => {
+        const described = scenario();
+
+        described.calendar!.lastYearReason = lastYearReason;
+
+        return checkScenario(described);
+      };
+
+      ['unified', 'han-restored', 'a-b-c'].forEach((reason: string): void => {
+        expect(problemsWith(reason), reason).eql([]);
+      });
+
+      [
+        '',
+        'Han',
+        'han restored',
+        'han_restored',
+        '-han',
+        'han-',
+        'han--restored',
+        'han.title',
+        'year-280',
+        7,
+        null,
+      ].forEach((reason: unknown): void => {
+        expect(problemsWith(reason), String(reason)).eql([
+          `the calendar's reason for ending is ${reason}, and not lower-case words joined by hyphens`,
+        ]);
+      });
+
+      const game = new Game(),
+        described = scenario();
+
+      described.calendar!.lastYearReason = 'Han Restored';
+
+      expect(() => scenarioRules(described, game)).throw(ScenarioError);
+    });
+
     it('ends the game with the turn that reaches the last year, once, with no winner', (): void => {
       const game = new Game();
 
@@ -242,6 +298,8 @@ describe('scenarioRules', (): void => {
       const result = game.gameResult.get();
 
       expect(result?.reason()).equal(LAST_YEAR_REASON);
+      // A reason of its own, and not Civilization's for its end date: a host would say that in Civilization's words.
+      expect(LAST_YEAR_REASON).equal('scenario-ended');
       expect(result?.winner()).null;
       expect(result?.turn()).equal(4);
 

@@ -66,8 +66,9 @@ export declare const capitalOf: (seat: Seat) => OpeningCity | undefined;
  * - a seat's `choosable` is `true` or `false`;
  * - a unit's count is a whole number from 1 to `MAX_UNIT_COUNT`, and a seat's gold a whole number of 0 or more;
  * - relations are between two different seats, each pair once;
+ * - tile improvements are on the map, each tile once, with at least one class and none twice;
  * - the calendar moves forwards, and ends, if it has a last year, in a year that is a number no earlier than its
- *    first;
+ *    first, for a reason, if it gives one, of lower-case words joined by hyphens;
  * - no two classes the scenario names share a name, as saves, seats and translations all go by it.
  */
 export declare const checkScenario: (scenario: Scenario) => string[];

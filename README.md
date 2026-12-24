@@ -12,11 +12,11 @@ that tie it to the rule set it is played on. The design is tracked in
 
 | Export | What it is |
 | - | - |
-| `Scenario`, `FixedMap`, `Seat`, `OpeningCity`, `OpeningUnit`, `Relation`, `Treaty`, `Calendar`, `Position` | The description, as plain data. Classes stand for kinds of thing |
+| `Scenario`, `FixedMap`, `Seat`, `OpeningCity`, `OpeningUnit`, `OpeningTileImprovements`, `Relation`, `Treaty`, `Calendar`, `Position` | The description, as plain data. Classes stand for kinds of thing |
 | `seatOf(scenario, player)` | The seat a player has, by its civilization, or `undefined` |
 | `fixedMap(map)` | A `Generator` class for a map, which keeps its own size and grid whatever the setup asks for |
 | `scenarioRules(scenario, game)` | The rules that put the map, the start tiles and the calendar in place |
-| `scenarioRuleIds(id)`, `yearOf(calendar, turn)`, `LAST_YEAR_REASON` | Those rules' ids, the calendar's arithmetic (turn 1 is the first year, and so is anything before it), and why a game that reaches its last year ends |
+| `scenarioRuleIds(id)`, `yearOf(calendar, turn)`, `LAST_YEAR_REASON` | Those rules' ids, the calendar's arithmetic (turn 1 is the first year, and so is anything before it), and why a game that reaches its last year ends, unless its calendar gives a reason of its own: `scenario-ended` |
 | `placeOpening(scenario, game, world, players, glue)` | Places the opening position, once everyone is seated |
 | `checkOpening(scenario, game, world, players, glue)` | What stops an opening being placed in this game, changing nothing |
 | `endRefused(game)`, `REFUSED_REASON` | Ends a game whose opening was refused, with no winner and for the reason `scenario-refused`: for the glue's catch |
@@ -89,6 +89,8 @@ export const threeKingdoms: Scenario = {
   relations: [{ between: [Wei, Wu], treaty: 'peace' }],
   // Turn 1 is 194, a year a turn, and the game ends with the turn in 280.
   calendar: { firstYear: 194, yearsPerTurn: 1, lastYear: 280 },
+  // What is built on the land as the game opens: classes the rule set offers.
+  tileImprovements: [{ position: { x: 2, y: 1 }, improvements: [Road, Irrigation] }],
 };
 ```
 
@@ -116,7 +118,12 @@ export const threeKingdoms: Scenario = {
   cities and units are made.
 - **Gold** is a whole number.
 - **No tile is shared by two seats**, as a start, a city or where a unit stands. A seat's own may share one.
-- **`relations`, `calendar`** and everything about a seat past `start` may be left out.
+- **Tile improvements** (`tileImprovements`) are built before any city, on any tile of the map, a city's or nobody's:
+  each tile once, with the classes to build there. Each class must be one the rule set offers, in the game's
+  `availableTileImprovements`, which is also what lets a save name it. They go in the game's own `tileImprovements`,
+  so they are saved and loaded as any others, and one already on the tile isn't built again. A city's player sees
+  those on the land it is shown. No check is made that the rule set would let one be built on that terrain.
+- **`relations`, `calendar`, `tileImprovements`** and everything about a seat past `start` may be left out.
 
 ## Using it
 
@@ -134,10 +141,23 @@ game.rules.register(...scenarioRules(threeKingdoms, game));
 | `PickGenerator`, `High` | `<id>:world-generator/pick` | The world is the scenario's map |
 | `PickStartTile`, `High` | `<id>:player/pick-start-tile` | Each seat starts on its start tile. A player with no seat is left to the rule set |
 | `Year`, `High` | `<id>:turn/year` | The scenario's calendar, if it has one |
-| `End` | `<id>:turn/end/last-year` | The game ends, for the reason `date` and with no winner, if the calendar has a last year |
+| `End` | `<id>:turn/end/last-year` | The game ends, for the reason `scenario-ended` or the calendar's own and with no winner, if the calendar has a last year |
 
 The rule sets' own rules for picking a generator and a start tile have no ids, and nor has Civilization's calendar,
 so they can't be replaced. These answer first, the game takes the first answer, and the rule set's rules still run.
+
+A game that reaches its last year ends for the reason `scenario-ended` (`LAST_YEAR_REASON`), or for the calendar's
+own `lastYearReason`, which is lower-case words joined by hyphens: a scenario with more than one ending can name
+each. It is never a rule set's own reason, such as Civilization's `date`, so a host doesn't tell it in the rule set's
+words. What an author gets, as read from core-turn-based-game's `endGame`, civ1-game-end and web-renderer:
+
+- **No winner.** The result's `winner()` is `null`. Nothing works one out.
+- **The rule set's `GameOver` rules run** as for any ending: none of Civilization's asks what the reason is. It
+  sends `game:over`, and with only computer players it carries on with the score final.
+- **A score, yes.** web-renderer scores every ending but `destroyed`, rates it, offers it a place in the hall of fame
+  and offers to keep playing. It does that for a reason it has never heard of too.
+- **The host supplies the words**: strings for `GameOver.<reason>.title` and `GameOver.<reason>.body`, and
+  `HallOfFame.reason.<reason>`, which is otherwise shown as the reason itself.
 
 Then, once every player is seated and before the first turn, the glue places the opening:
 
@@ -301,7 +321,8 @@ keepLoadable(game, Envoy);
   setup decides who sits where.
 - **Registering civilizations, units, buildings and advances of a scenario's own.** That is ordinary plugin work.
 - **Layered maps for the hexagonal grid** (core-terrain-layers). `FixedMap` is one letter a tile for now, on any grid.
-- **Anything but terrain on the map.** A generator returns terrain only: no huts, roads or rivers along edges.
+- **Anything but terrain on the map.** A generator returns terrain only: no huts or rivers along edges. Roads and the
+  like are the description's `tileImprovements`, built as the opening is placed.
 - **Rolling back.** Checking comes first, but a failure part way through placing can't be undone.
 - **Colours far enough apart.** That is the renderer's check.
 

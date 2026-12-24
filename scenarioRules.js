@@ -20,8 +20,12 @@ const scenarioRuleIds = (id) => ({
     lastYear: `${id}:turn/end/last-year`,
 });
 exports.scenarioRuleIds = scenarioRuleIds;
-/** Why a game that reaches the calendar's last year ends (`GameResult#reason`), as Civilization's own end date says. */
-exports.LAST_YEAR_REASON = 'date';
+/**
+ * Why a game that reaches the calendar's last year ends (`GameResult#reason`), unless the calendar gives a reason of
+ *  its own (`lastYearReason`). It is no rule set's reason, so a host says it in the scenario's words and not, as for
+ *  Civilization's `date`, in the rule set's.
+ */
+exports.LAST_YEAR_REASON = 'scenario-ended';
 /**
  * The year of `turn` on a scenario's calendar: the first turn of a game is turn 1. Before it (a game counts turn 0
  *  while it is set up, and asks the year then) it is the first year too, and never one before the calendar begins.
@@ -39,7 +43,7 @@ exports.yearOf = yearOf;
  * - `PickStartTile`: each seat's start tile. Only for a player with a seat, in a world made from the scenario's map:
  *    anyone else (a civil war's rebels, a civilization that comes back) is left to the rule set.
  * - `Year`, if the scenario has a calendar: turn 1 is its first year.
- * - `End`, if the calendar has a last year: the game ends, for `LAST_YEAR_REASON` and with no winner, with the turn
+ * - `End`, if the calendar has a last year: the game ends, for the calendar's reason or `LAST_YEAR_REASON` and with no winner, with the turn
  *    that reaches it. The rule set's own end date isn't touched: replace or disable that by its id.
  */
 const scenarioRules = (scenario, game) => {
@@ -59,7 +63,8 @@ const scenarioRules = (scenario, game) => {
     const { lastYear } = calendar;
     if (lastYear !== undefined) {
         rules.push(new End_1.default(ids.lastYear, new Criterion_1.default((turn) => game.year.value(turn.value()) >= lastYear), new Effect_1.default((turn) => {
-            (0, endGame_1.default)(exports.LAST_YEAR_REASON, null, game.gameResult, game.rules, turn);
+            var _a;
+            (0, endGame_1.default)((_a = calendar === null || calendar === void 0 ? void 0 : calendar.lastYearReason) !== null && _a !== void 0 ? _a : exports.LAST_YEAR_REASON, null, game.gameResult, game.rules, turn);
         })));
     }
     return rules;

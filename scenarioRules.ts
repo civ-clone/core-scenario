@@ -25,8 +25,12 @@ export const scenarioRuleIds = (id: string) => ({
   lastYear: `${id}:turn/end/last-year`,
 });
 
-/** Why a game that reaches the calendar's last year ends (`GameResult#reason`), as Civilization's own end date says. */
-export const LAST_YEAR_REASON = 'date';
+/**
+ * Why a game that reaches the calendar's last year ends (`GameResult#reason`), unless the calendar gives a reason of
+ *  its own (`lastYearReason`). It is no rule set's reason, so a host says it in the scenario's words and not, as for
+ *  Civilization's `date`, in the rule set's.
+ */
+export const LAST_YEAR_REASON = 'scenario-ended';
 
 /**
  * The year of `turn` on a scenario's calendar: the first turn of a game is turn 1. Before it (a game counts turn 0
@@ -48,7 +52,7 @@ export const yearOf = (
  * - `PickStartTile`: each seat's start tile. Only for a player with a seat, in a world made from the scenario's map:
  *    anyone else (a civil war's rebels, a civilization that comes back) is left to the rule set.
  * - `Year`, if the scenario has a calendar: turn 1 is its first year.
- * - `End`, if the calendar has a last year: the game ends, for `LAST_YEAR_REASON` and with no winner, with the turn
+ * - `End`, if the calendar has a last year: the game ends, for the calendar's reason or `LAST_YEAR_REASON` and with no winner, with the turn
  *    that reaches it. The rule set's own end date isn't touched: replace or disable that by its id.
  */
 export const scenarioRules = (scenario: Scenario, game: Game): Rule[] => {
@@ -101,7 +105,13 @@ export const scenarioRules = (scenario: Scenario, game: Game): Rule[] => {
           (turn: Turn): boolean => game.year.value(turn.value()) >= lastYear
         ),
         new Effect((turn: Turn): void => {
-          endGame(LAST_YEAR_REASON, null, game.gameResult, game.rules, turn);
+          endGame(
+            calendar?.lastYearReason ?? LAST_YEAR_REASON,
+            null,
+            game.gameResult,
+            game.rules,
+            turn
+          );
         })
       )
     );

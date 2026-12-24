@@ -3,6 +3,7 @@ import City from '@civ-clone/core-city/City';
 import Game from '@civ-clone/core-game/Game';
 import Player from '@civ-clone/core-player/Player';
 import Tile from '@civ-clone/core-world/Tile';
+import TileImprovement from '@civ-clone/core-tile-improvement/TileImprovement';
 import Unit from '@civ-clone/core-unit/Unit';
 import World from '@civ-clone/core-world/World';
 /**
@@ -28,6 +29,7 @@ export interface ScenarioGlue {
 export interface Opening {
   cities: City[];
   units: Unit[];
+  tileImprovements: TileImprovement[];
 }
 /**
  * What stops a scenario's opening being placed in this game, one line for each problem, and none if it can be. Nothing
@@ -39,6 +41,8 @@ export interface Opening {
  * - every start tile and city is on land in the world itself, and no city stands, or is named, as one of the
  *    scenario's would be;
  * - a player given advances or a government has what the rule set keeps them in;
+ * - every tile improvement is a class the rule set offers (`game.availableTileImprovements`), which is what lets a
+ *    save name it;
  * - `glue` has each function the description needs.
  */
 export declare const checkOpening: (
@@ -49,9 +53,9 @@ export declare const checkOpening: (
   glue?: ScenarioGlue
 ) => string[];
 /**
- * Puts a scenario's opening position in place: each seat's government, advances, cities (the capital first, then
- *  each with its improvements and size), units and gold, in the seats' order, and then who has met whom and on what
- *  terms.
+ * Puts a scenario's opening position in place: first what is built on the land (`tileImprovements`), then each
+ *  seat's government, advances, cities (the capital first, then each with its improvements and size), units and gold,
+ *  in the seats' order, and then who has met whom and on what terms.
  *
  * A seat's player is shown the land of each of its cities as it is founded: the tiles next to it first, and then all
  *  the city's own. It is shown once, as it is then, and not watched: another seat's city on that land has been seen,
