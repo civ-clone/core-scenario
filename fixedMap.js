@@ -31,6 +31,10 @@ const fixedMap = (map) => {
         id() {
             return map.id;
         }
+        // The map's own edges, whatever the setup's `wrapX` and `wrapY` options ask for.
+        wrap() {
+            return (0, checks_1.wrapOf)(map);
+        }
         async generate() {
             return letters.map((letter) => new map.legend[letter]());
         }

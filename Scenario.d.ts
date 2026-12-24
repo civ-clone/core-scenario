@@ -30,6 +30,14 @@ export interface FixedMap {
   legend: {
     [letter: string]: typeof Terrain;
   };
+  /**
+   * Whether the world goes round: `x` east to west, and `y` north to south. Either that is `false` gives the map edges
+   *  there, with nothing beyond them. Each is `true` if not given, so a map with no `wrap` goes round both ways.
+   */
+  wrap?: {
+    x?: boolean;
+    y?: boolean;
+  };
 }
 /** A city that stands as the game opens. */
 export interface OpeningCity {

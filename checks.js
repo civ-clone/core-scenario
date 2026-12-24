@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.assertScenario = exports.checkScenario = exports.capitalOf = exports.checkMap = exports.terrainAt = exports.onMap = exports.mapRows = exports.MAX_UNIT_COUNT = exports.nameOf = exports.sameName = exports.ScenarioError = void 0;
+exports.assertScenario = exports.checkScenario = exports.capitalOf = exports.checkMap = exports.terrainAt = exports.onMap = exports.wrapOf = exports.mapRows = exports.MAX_UNIT_COUNT = exports.nameOf = exports.sameName = exports.ScenarioError = void 0;
 const Types_1 = require("@civ-clone/core-terrain/Types");
 const topologies_1 = require("@civ-clone/core-world/topologies");
 const DataObject_1 = require("@civ-clone/core-data-object/DataObject");
@@ -51,6 +51,12 @@ const mapRows = (map) => (typeof (map === null || map === void 0 ? void 0 : map.
     // By code point, as the legend's letters are.
     .map((row) => Array.from(row));
 exports.mapRows = mapRows;
+/** Which ways a map goes round: both, but for an axis its `wrap` says `false` for. */
+const wrapOf = (map) => ({
+    x: (isObject(map === null || map === void 0 ? void 0 : map.wrap) ? map.wrap.x : undefined) !== false,
+    y: (isObject(map === null || map === void 0 ? void 0 : map.wrap) ? map.wrap.y : undefined) !== false,
+});
+exports.wrapOf = wrapOf;
 /** Whether `position` is a tile of a map of this size. A world wraps, so it would answer for any position. */
 const onMap = (position, width, height) => {
     const { x, y } = isObject(position) ? position : {};
@@ -94,8 +100,19 @@ const checkMap = (map) => {
     if (!isObject(map.legend)) {
         problems.push('the map has no legend');
     }
+    const wrap = (0, exports.wrapOf)(map), wraps = isObject(map.wrap) ? map.wrap : {};
+    if (map.wrap !== undefined && !isObject(map.wrap)) {
+        problems.push("the map's `wrap` is not a description");
+    }
+    ['x', 'y'].forEach((axis) => {
+        if (wraps[axis] !== undefined && typeof wraps[axis] !== 'boolean') {
+            problems.push(`the map's \`wrap.${axis}\` is ${wraps[axis]}, and not true or false`);
+        }
+    });
+    // The grid says what it can be laid out as: a staggered or hexagonal one needs an even height only where it goes
+    //  round north to south.
     try {
-        (0, topologies_1.default)(map.topologyId, map.width, map.height);
+        (0, topologies_1.default)(map.topologyId, map.width, map.height, wrap);
     }
     catch (error) {
         problems.push(`the map's grid: ${error.message}`);

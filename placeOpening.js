@@ -24,9 +24,12 @@ const checkOpening = (scenario, game, world, players, glue = {}) => {
     if (problems.length > 0) {
         return problems;
     }
-    const { map } = scenario, fits = world.generatorId() === map.id &&
+    const { map } = scenario, wrap = (0, checks_1.wrapOf)(map), fits = world.generatorId() === map.id &&
         world.width() === map.width &&
-        world.height() === map.height;
+        world.height() === map.height &&
+        // A world that goes round where the map has an edge, or the other way about, is another world.
+        world.wrapsX() === wrap.x &&
+        world.wrapsY() === wrap.y;
     if (!fits) {
         problems.push(`the world is ${world.width()}x${world.height()} from '${world.generatorId()}', not the scenario's map, ${map.width}x${map.height} from '${map.id}'`);
     }

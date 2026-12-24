@@ -82,6 +82,12 @@ export const mapRows = (map: FixedMap): string[][] =>
     // By code point, as the legend's letters are.
     .map((row: string): string[] => Array.from(row));
 
+/** Which ways a map goes round: both, but for an axis its `wrap` says `false` for. */
+export const wrapOf = (map: FixedMap): { x: boolean; y: boolean } => ({
+  x: (isObject(map?.wrap) ? map.wrap.x : undefined) !== false,
+  y: (isObject(map?.wrap) ? map.wrap.y : undefined) !== false,
+});
+
 /** Whether `position` is a tile of a map of this size. A world wraps, so it would answer for any position. */
 export const onMap = (
   position: Position,
@@ -147,8 +153,25 @@ export const checkMap = (map: FixedMap): string[] => {
     problems.push('the map has no legend');
   }
 
+  const wrap = wrapOf(map),
+    wraps: { x?: unknown; y?: unknown } = isObject(map.wrap) ? map.wrap : {};
+
+  if (map.wrap !== undefined && !isObject(map.wrap)) {
+    problems.push("the map's `wrap` is not a description");
+  }
+
+  (['x', 'y'] as const).forEach((axis): void => {
+    if (wraps[axis] !== undefined && typeof wraps[axis] !== 'boolean') {
+      problems.push(
+        `the map's \`wrap.${axis}\` is ${wraps[axis]}, and not true or false`
+      );
+    }
+  });
+
+  // The grid says what it can be laid out as: a staggered or hexagonal one needs an even height only where it goes
+  //  round north to south.
   try {
-    createTopology(map.topologyId, map.width, map.height);
+    createTopology(map.topologyId, map.width, map.height, wrap);
   } catch (error) {
     problems.push(`the map's grid: ${(error as Error).message}`);
   }

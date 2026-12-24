@@ -30,8 +30,16 @@ every rule of your own, so that anything can switch it off.
 - **Never register the generator in the game's `GeneratorRegistry`**: random games draw from there.
 - **A generator returns terrain only.** It can't place huts, roads, cities or rivers along tile edges. In
   Civilization a river is a terrain, so that much is in the map.
-- **Grids.** `square` at any size; `staggered-iso` and `hex-odd-r` need an even height.
-- **Every world wraps both ways** today, whatever its grid, so a scenario's map does too. Leave sea at the edges.
+- **Grids.** `square` at any size; `staggered-iso` and `hex-odd-r` need an even height where the map goes round north
+  to south, and take any height where it has a north and a south edge.
+- **Edges.** A map goes round both ways unless it says otherwise. `wrap: { x: false }` gives it a west and an east
+  edge, `wrap: { y: false }` a north and a south one, and `wrap: { x: false, y: false }` all four. The setup's own
+  choice is ignored, as its size and grid are. A tile at an edge has fewer neighbours and a city there has less land:
+  nothing is borrowed from the far side. `placeOpening` refuses a world that goes round where the map has an edge.
+- **Edges aren't safe everywhere yet.** The engine holds a world with edges, and saves and loads it, but some of the
+  rule sets' code still assumes a world that goes round: computer players' units on an edge tile, and Civilization's
+  barbarian uprisings, are known not to cope. civ-clone/web-renderer#2354 tracks it. Until it is done, play a map
+  with edges through before relying on it.
 - **Don't reuse the `earth` game option.** civ1-world throws for a value it doesn't know
   (`civ1-world/Rules/Engine/start.ts`).
 - The map's `id` is what `World#generatorId()` records, and a save keeps it: don't change it once saves exist.

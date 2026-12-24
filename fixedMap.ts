@@ -1,4 +1,4 @@
-import { ScenarioError, checkMap, mapRows } from './checks';
+import { ScenarioError, checkMap, mapRows, wrapOf } from './checks';
 import { FixedMap } from './Scenario';
 import Generator from '@civ-clone/core-world-generator/Generator';
 import Terrain from '@civ-clone/core-terrain/Terrain';
@@ -41,6 +41,11 @@ export const fixedMap = (map: FixedMap): typeof Generator => {
 
     id(): string {
       return map.id;
+    }
+
+    // The map's own edges, whatever the setup's `wrapX` and `wrapY` options ask for.
+    wrap(): { x: boolean; y: boolean } {
+      return wrapOf(map);
     }
 
     async generate(): Promise<Terrain[]> {

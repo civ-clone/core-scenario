@@ -18,6 +18,11 @@ export declare const nameOf: (Class: unknown) => string;
 export declare const MAX_UNIT_COUNT = 50;
 /** The map's rows, north to south, each as its letters, without blank lines or the white space around each. */
 export declare const mapRows: (map: FixedMap) => string[][];
+/** Which ways a map goes round: both, but for an axis its `wrap` says `false` for. */
+export declare const wrapOf: (map: FixedMap) => {
+  x: boolean;
+  y: boolean;
+};
 /** Whether `position` is a tile of a map of this size. A world wraps, so it would answer for any position. */
 export declare const onMap: (
   position: Position,

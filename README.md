@@ -89,6 +89,12 @@ export const threeKingdoms: Scenario = {
 ```
 
 - **Positions** count from 0 at the west and north edges.
+- **Edges.** A map goes round both ways unless its `wrap` says otherwise: `wrap: { x: false }` gives it a west and an
+  east edge, `wrap: { y: false }` a north and a south one, and both give it all four. Positions next to an edge have
+  fewer neighbours, and a city there has less land. `staggered-iso` and `hex-odd-r` need an even height only where
+  the map goes round north to south. The engine holds such a world, saves it and loads it, but not all the rule sets'
+  code copes with edges yet: computer players' units on an edge tile, and Civilization's barbarian uprisings, are
+  known not to. That is tracked in civ-clone/web-renderer#2354, so play a map with edges through before relying on it.
 - **The capital** is the city marked `capital`, or the first listed. It is founded first, so a rule set that gives a
   player's first city its palace gives it to that one. An improvement the rule set has already given a city isn't
   given again, so listing the palace is harmless.
@@ -272,7 +278,6 @@ keepLoadable(game, Envoy);
 - **Registering civilizations, units, buildings and advances of a scenario's own.** That is ordinary plugin work.
 - **Layered maps for the hexagonal grid** (core-terrain-layers). `FixedMap` is one letter a tile for now, on any grid.
 - **Anything but terrain on the map.** A generator returns terrain only: no huts, roads or rivers along edges.
-- **Edges.** Every world wraps both ways today, a scenario's too.
 - **Rolling back.** Checking comes first, but a failure part way through placing can't be undone.
 - **Colours far enough apart.** That is the renderer's check.
 

@@ -14,6 +14,7 @@ import {
   checkScenario,
   nameOf,
   sameName,
+  wrapOf,
 } from './checks';
 import CityName from '@civ-clone/core-civilization/CityName';
 import City from '@civ-clone/core-city/City';
@@ -80,10 +81,14 @@ export const checkOpening = (
   }
 
   const { map } = scenario,
+    wrap = wrapOf(map),
     fits =
       world.generatorId() === map.id &&
       world.width() === map.width &&
-      world.height() === map.height;
+      world.height() === map.height &&
+      // A world that goes round where the map has an edge, or the other way about, is another world.
+      world.wrapsX() === wrap.x &&
+      world.wrapsY() === wrap.y;
 
   if (!fits) {
     problems.push(
