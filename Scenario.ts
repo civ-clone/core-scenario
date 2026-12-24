@@ -1,3 +1,4 @@
+import TileImprovement from '@civ-clone/core-tile-improvement/TileImprovement';
 import Advance from '@civ-clone/core-science/Advance';
 import CityImprovement from '@civ-clone/core-city-improvement/CityImprovement';
 import Civilization from '@civ-clone/core-civilization/Civilization';
@@ -96,6 +97,17 @@ export interface Calendar {
   yearsPerTurn: number;
   /** The game ends with the turn in this year, or the first after it. It runs on if not given. */
   lastYear?: number;
+  /**
+   * Why a game that reaches `lastYear` ends (`GameResult#reason`), for a scenario that names its own ending:
+   *  lower-case words joined by hyphens, as `han-restored`. `scenario-ended` (`LAST_YEAR_REASON`) if not given.
+   */
+  lastYearReason?: string;
+}
+
+/** What has been built on one tile as the game opens: roads, irrigation, mines, whatever the rule set has. */
+export interface OpeningTileImprovements {
+  position: Position;
+  improvements: (typeof TileImprovement)[];
 }
 
 /**
@@ -111,6 +123,8 @@ export interface Scenario {
   relations?: Relation[];
   /** The rule set's own calendar if not given. */
   calendar?: Calendar;
+  /** Roads and the like that are there as the game opens, on any tile of the map, a city's or nobody's. */
+  tileImprovements?: OpeningTileImprovements[];
 }
 
 /**

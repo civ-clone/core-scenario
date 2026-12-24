@@ -1,5 +1,6 @@
 import {
   OpeningCity,
+  OpeningTileImprovements,
   OpeningUnit,
   Position,
   Relation,
@@ -9,6 +10,7 @@ import {
   seatOf,
 } from './Scenario';
 import {
+  REFUSED_REASON,
   ScenarioError,
   capitalOf,
   checkScenario,
@@ -23,6 +25,7 @@ import Civilization from '@civ-clone/core-civilization/Civilization';
 import Game from '@civ-clone/core-game/Game';
 import Player from '@civ-clone/core-player/Player';
 import Tile from '@civ-clone/core-world/Tile';
+import TileImprovement from '@civ-clone/core-tile-improvement/TileImprovement';
 import Unit from '@civ-clone/core-unit/Unit';
 import World from '@civ-clone/core-world/World';
 import endGame from '@civ-clone/core-turn-based-game/lib/endGame';
@@ -47,10 +50,14 @@ export interface ScenarioGlue {
   foundCity?(player: Player, tile: Tile, name: string): City;
 }
 
-/** What `placeOpening` put on the map, in the order it did. */
+/**
+ * What `placeOpening` put on the map, in the order it did. Of the tile improvements, those still there once it was
+ *  done: a rule set may remove one as another is built on its tile, or as a city is founded there.
+ */
 export interface Opening {
   cities: City[];
   units: Unit[];
+  tileImprovements: TileImprovement[];
 }
 
 const at = ({ x, y }: Position): string => `${x},${y}`;
@@ -65,6 +72,8 @@ const at = ({ x, y }: Position): string => `${x},${y}`;
  * - every start tile and city is on land in the world itself, and no city stands, or is named, as one of the
  *    scenario's would be;
  * - a player given advances or a government has what the rule set keeps them in;
+ * - every tile improvement is a class the rule set offers (`game.availableTileImprovements`), which is what lets a
+ *    save name it;
  * - `glue` has each function the description needs.
  */
 export const checkOpening = (
@@ -194,6 +203,25 @@ export const checkOpening = (
     }
   });
 
+  const unknown = new Set<typeof TileImprovement>();
+
+  (scenario.tileImprovements ?? []).forEach(
+    ({ improvements }: OpeningTileImprovements): void =>
+      improvements.forEach((Improvement: typeof TileImprovement): void => {
+        if (!game.availableTileImprovements.includes(Improvement)) {
+          unknown.add(Improvement);
+        }
+      })
+  );
+
+  unknown.forEach((Improvement: typeof TileImprovement): void => {
+    problems.push(
+      `${nameOf(
+        Improvement
+      )} is a tile improvement the rule set doesn't offer: it is not in the game's available tile improvements`
+    );
+  });
+
   const relations = scenario.relations ?? [];
 
   if (relations.length > 0 && glue.makeContact === undefined) {
@@ -218,9 +246,9 @@ export const checkOpening = (
 };
 
 /**
- * Puts a scenario's opening position in place: each seat's government, advances, cities (the capital first, then
- *  each with its improvements and size), units and gold, in the seats' order, and then who has met whom and on what
- *  terms.
+ * Puts a scenario's opening position in place: first what is built on the land (`tileImprovements`), then each
+ *  seat's government, advances, cities (the capital first, then each with its improvements and size), units and gold,
+ *  in the seats' order, and then who has met whom and on what terms.
  *
  * A seat's player is shown the land of each of its cities as it is founded: the tiles next to it first, and then all
  *  the city's own. It is shown once, as it is then, and not watched: another seat's city on that land has been seen,
@@ -251,7 +279,7 @@ export const placeOpening = (
     throw new ScenarioError(scenario.id, problems);
   }
 
-  const opening: Opening = { cities: [], units: [] },
+  const opening: Opening = { cities: [], units: [], tileImprovements: [] },
     playerOf = (CivilizationType: typeof Civilization): Player =>
       players.find(
         (player: Player): boolean =>
@@ -306,6 +334,38 @@ export const placeOpening = (
 
       return city;
     };
+
+  // Before any city, so that the land a city's player is shown is shown as it is, roads and all.
+  (scenario.tileImprovements ?? []).forEach(
+    ({ position, improvements }: OpeningTileImprovements): void => {
+      const tile = world.get(position.x, position.y);
+
+      improvements.forEach((Improvement: typeof TileImprovement): void => {
+        // By its own class, as a city's improvements are: what is already there isn't built twice.
+        if (
+          game.tileImprovements
+            .getByTile(tile)
+            .some(
+              (existing: TileImprovement): boolean =>
+                existing.constructor === Improvement
+            )
+        ) {
+          return;
+        }
+
+        // As a rule set gives a new city's tile its road: built on the game's rules, and kept in the game's registry,
+        //  which is what a save holds.
+        const improvement = new Improvement(tile, game.rules);
+
+        game.tileImprovements.register(improvement);
+        opening.tileImprovements.push(improvement);
+
+        // What the tile yields has changed for everyone, whether or not the rule set's own `Built` rule says so.
+        tile.clearYieldCache(null);
+        players.forEach((player: Player): void => tile.clearYieldCache(player));
+      });
+    }
+  );
 
   scenario.seats.forEach((seat: Seat): void => {
     const player = playerOf(seat.civilization),
@@ -423,11 +483,18 @@ export const placeOpening = (
     }
   );
 
+  // A rule set may take one improvement away as another is built, or as a city is founded on it (in Civilization a
+  //  mine and irrigation replace each other, and a city's tile keeps neither a mine nor a fortress): only what is
+  //  still on the map was placed.
+  opening.tileImprovements = opening.tileImprovements.filter(
+    (improvement: TileImprovement): boolean =>
+      game.tileImprovements.includes(improvement)
+  );
+
   return opening;
 };
 
-/** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
-export const REFUSED_REASON = 'scenario-refused';
+export { REFUSED_REASON };
 
 /**
  * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, whatever `placeOpening` threw, and whether

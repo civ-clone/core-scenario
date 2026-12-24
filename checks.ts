@@ -1,6 +1,7 @@
 import {
   FixedMap,
   OpeningCity,
+  OpeningTileImprovements,
   OpeningUnit,
   Position,
   Relation,
@@ -82,6 +83,12 @@ const listOf = <T>(problems: string[], what: string, value: unknown): T[] => {
   // A gap in a list becomes `undefined`, which is then told as whatever else isn't a description there.
   return Array.from(value);
 };
+
+/** What a reason of a scenario's own for ending must be: lower-case words joined by hyphens. */
+const REASON = /^[a-z]+(-[a-z]+)*$/;
+
+/** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
+export const REFUSED_REASON = 'scenario-refused';
 
 const TREATIES: Treaty[] = ['war', 'peace', 'ceasefire', 'alliance'];
 
@@ -309,8 +316,10 @@ export const capitalOf = (seat: Seat): OpeningCity | undefined => {
  * - a seat's `choosable` is `true` or `false`;
  * - a unit's count is a whole number from 1 to `MAX_UNIT_COUNT`, and a seat's gold a whole number of 0 or more;
  * - relations are between two different seats, each pair once;
+ * - tile improvements are on the map, each tile once, with at least one class and none twice;
  * - the calendar moves forwards, and ends, if it has a last year, in a year that is a number no earlier than its
- *    first;
+ *    first, for a reason, if it gives one, of lower-case words joined by hyphens that isn't
+ *    `REFUSED_REASON`, and only with a last year;
  * - no two classes the scenario names share a name, as saves, seats and translations all go by it.
  */
 export const checkScenario = (scenario: Scenario): string[] => {
@@ -594,6 +603,53 @@ const describe = (problems: string[], scenario: Scenario): void => {
     }
   });
 
+  const improved = new Set<string>();
+
+  listOf<OpeningTileImprovements>(
+    problems,
+    'the tile improvements',
+    scenario.tileImprovements
+  ).forEach((entry: OpeningTileImprovements, index: number): void => {
+    if (!isObject(entry)) {
+      problems.push(`tile improvements ${index} is not a description`);
+
+      return;
+    }
+
+    const what = `tile improvements ${index}`,
+      placed = position(what, entry.position, false),
+      where = placed ? `the tile improvements at ${at(entry.position)}` : what;
+
+    if (placed) {
+      if (improved.has(at(entry.position))) {
+        problems.push(`${where} are given more than once`);
+      }
+
+      improved.add(at(entry.position));
+    }
+
+    const improvements = listOf<unknown>(
+      problems,
+      `the improvements of ${where}`,
+      entry.improvements
+    );
+
+    if (improvements.length === 0) {
+      problems.push(`${where} have no improvements`);
+    }
+
+    improvements.forEach((Improvement: unknown, nth: number): void => {
+      note(Improvement, `an improvement of ${where}`);
+
+      if (
+        typeof Improvement === 'function' &&
+        improvements.indexOf(Improvement) !== nth
+      ) {
+        problems.push(`${where} have ${nameOf(Improvement)} more than once`);
+      }
+    });
+  });
+
   const pairs = new Set<string>();
 
   listOf<Relation>(problems, 'the relations', scenario.relations).forEach(
@@ -651,7 +707,34 @@ const describe = (problems: string[], scenario: Scenario): void => {
       return;
     }
 
-    const { firstYear, yearsPerTurn, lastYear } = scenario.calendar;
+    const { firstYear, yearsPerTurn, lastYear, lastYearReason } =
+      scenario.calendar;
+
+    if (lastYearReason !== undefined) {
+      if (lastYearReason === '') {
+        problems.push("the calendar's reason for ending is empty");
+      } else if (
+        typeof lastYearReason !== 'string' ||
+        !REASON.test(lastYearReason)
+      ) {
+        problems.push(
+          `the calendar's reason for ending is ${said(
+            lastYearReason
+          )}, and not lower-case words joined by hyphens`
+        );
+      } else if (lastYearReason === REFUSED_REASON) {
+        // A game that ran its course would be told as one that never began.
+        problems.push(
+          `the calendar's reason for ending is '${REFUSED_REASON}', which is the reason of a game whose opening was refused`
+        );
+      }
+
+      if (lastYear === undefined) {
+        problems.push(
+          'the calendar has a reason for ending, and no last year to end in'
+        );
+      }
+    }
 
     if (!Number.isFinite(firstYear)) {
       problems.push(`the calendar's first year is ${firstYear}`);
