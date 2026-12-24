@@ -1,4 +1,5 @@
 import { Scenario, Treaty } from './Scenario';
+import { REFUSED_REASON } from './checks';
 import City from '@civ-clone/core-city/City';
 import Game from '@civ-clone/core-game/Game';
 import Player from '@civ-clone/core-player/Player';
@@ -25,7 +26,10 @@ export interface ScenarioGlue {
    */
   foundCity?(player: Player, tile: Tile, name: string): City;
 }
-/** What `placeOpening` put on the map, in the order it did. */
+/**
+ * What `placeOpening` put on the map, in the order it did. Of the tile improvements, those still there once it was
+ *  done: a rule set may remove one as another is built on its tile, or as a city is founded there.
+ */
 export interface Opening {
   cities: City[];
   units: Unit[];
@@ -80,8 +84,7 @@ export declare const placeOpening: (
   players: Player[],
   glue?: ScenarioGlue
 ) => Opening;
-/** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
-export declare const REFUSED_REASON = 'scenario-refused';
+export { REFUSED_REASON };
 /**
  * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, whatever `placeOpening` threw, and whether
  *  or not anything was placed.

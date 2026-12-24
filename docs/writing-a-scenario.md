@@ -163,12 +163,17 @@ city on that land is a sighting, not contact. Two seats have met only if a relat
 A city's `size` is at most 50 (`MAX_CITY_SIZE`): it is grown a citizen at a time.
 
 **Roads and the like** go in the description's `tileImprovements`, each tile with the classes built there. They are
-made as Civilization gives a new city's tile its road (`civ1-city/Rules/City/created.ts`): constructed on the tile and
-registered in the game's `tileImprovements`. They are built before any city, so the land a city's player is shown has
+made on the game's rules, as a worker unit's order makes one: constructed on the tile, so the rule set's `Built`
+rules run, and registered in the game's `tileImprovements`. They are built before any city, so the land a city's player is shown has
 them on it. The glue need do nothing: the classes are the rule set's own (civ1-world's `Road`, `Irrigation`, `Mine`),
 which the scenario's data imports, and `placeOpening` refuses one that isn't in the game's
 `availableTileImprovements`. Nothing checks that the terrain could take it, and a city founded on a tile still gets
 what the rule set gives a city's tile.
+
+The rule set's rules can take one away again. In Civilization a mine removes irrigation on its tile and irrigation a
+mine (civ1-world's `Built` rules), so of the two listed for one tile only the later is left. A city founded on a tile
+removes a mine or a fortress there (`civ1-city/Rules/City/created.ts`). `placeOpening` returns the improvements
+still on the map when it is done.
 
 Not in `placeOpening`: showing a player part of the map from the start, which the glue can do with
 `game.playerWorlds.getByPlayer(player).register(...tiles)`. Not possible by any means found: painting borders, which
@@ -182,12 +187,10 @@ only exist with the Culture add-on and follow its culture.
   on turn 1, and never a year before the calendar begins.
 - `scenarioRules` ends the game with the turn that reaches the calendar's last year, with no winner, for the reason
   `scenario-ended`, or for the calendar's `lastYearReason` if it has one (lower-case words joined by hyphens).
-- **The reason is the scenario's own, never Civilization's `date`.** web-renderer tells an ending by its reason, and
-  `date` is told in Civilization's words, six thousand years and all. For a reason it doesn't know it still scores
-  the game, rates it, offers a place in the hall of fame and offers to keep playing: only `destroyed` is treated
-  otherwise. Nothing in civ1-game-end asks what the reason is, and no winner is worked out: it is `null`. The host
-  must supply `GameOver.<reason>.title`, `GameOver.<reason>.body` and `HallOfFame.reason.<reason>`. This is read
-  from the code, and not tried with a person playing.
+- **Give it a reason no rule set uses.** A host words an ending from its reason, so Civilization's `date` would be
+  told in Civilization's words. Nothing in civ1-game-end asks what the reason is, and no winner is worked out: it is
+  `null`. The scenario's UI package should supply the strings for its reasons. A reason needs a last year, and can't
+  be `scenario-refused`. Until 0.1.1 the last year ended the game for `date`.
 - **Civilization's own end date still stands** (`civ1-game-end:turn/end/date`). It asks the game's year, which is now
   the scenario's, and ends the game from 2020 to 2100 by difficulty. A calendar that never reaches 2020 never meets
   it. One that does, with a later last year or none, is ended there by Civilization unless the glue disables or

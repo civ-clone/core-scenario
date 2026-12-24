@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.assertScenario = exports.checkScenario = exports.capitalOf = exports.checkMap = exports.terrainAt = exports.onMap = exports.wrapOf = exports.mapRows = exports.MAX_CITY_SIZE = exports.MAX_UNIT_COUNT = exports.said = exports.nameOf = exports.sameName = exports.ScenarioError = void 0;
+exports.assertScenario = exports.checkScenario = exports.capitalOf = exports.checkMap = exports.terrainAt = exports.onMap = exports.wrapOf = exports.mapRows = exports.MAX_CITY_SIZE = exports.MAX_UNIT_COUNT = exports.REFUSED_REASON = exports.said = exports.nameOf = exports.sameName = exports.ScenarioError = void 0;
 const Types_1 = require("@civ-clone/core-terrain/Types");
 const topologies_1 = require("@civ-clone/core-world/topologies");
 const DataObject_1 = require("@civ-clone/core-data-object/DataObject");
@@ -53,6 +53,8 @@ const listOf = (problems, what, value) => {
 };
 /** What a reason of a scenario's own for ending must be: lower-case words joined by hyphens. */
 const REASON = /^[a-z]+(-[a-z]+)*$/;
+/** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
+exports.REFUSED_REASON = 'scenario-refused';
 const TREATIES = ['war', 'peace', 'ceasefire', 'alliance'];
 /** The largest `count` an opening unit may have: more than this on one tile is a slip of the hand. */
 exports.MAX_UNIT_COUNT = 50;
@@ -210,7 +212,8 @@ exports.capitalOf = capitalOf;
  * - relations are between two different seats, each pair once;
  * - tile improvements are on the map, each tile once, with at least one class and none twice;
  * - the calendar moves forwards, and ends, if it has a last year, in a year that is a number no earlier than its
- *    first, for a reason, if it gives one, of lower-case words joined by hyphens;
+ *    first, for a reason, if it gives one, of lower-case words joined by hyphens that isn't
+ *    `REFUSED_REASON`, and only with a last year;
  * - no two classes the scenario names share a name, as saves, seats and translations all go by it.
  */
 const checkScenario = (scenario) => {
@@ -441,9 +444,21 @@ const describe = (problems, scenario) => {
             return;
         }
         const { firstYear, yearsPerTurn, lastYear, lastYearReason } = scenario.calendar;
-        if (lastYearReason !== undefined &&
-            (typeof lastYearReason !== 'string' || !REASON.test(lastYearReason))) {
-            problems.push(`the calendar's reason for ending is ${(0, exports.said)(lastYearReason)}, and not lower-case words joined by hyphens`);
+        if (lastYearReason !== undefined) {
+            if (lastYearReason === '') {
+                problems.push("the calendar's reason for ending is empty");
+            }
+            else if (typeof lastYearReason !== 'string' ||
+                !REASON.test(lastYearReason)) {
+                problems.push(`the calendar's reason for ending is ${(0, exports.said)(lastYearReason)}, and not lower-case words joined by hyphens`);
+            }
+            else if (lastYearReason === exports.REFUSED_REASON) {
+                // A game that ran its course would be told as one that never began.
+                problems.push(`the calendar's reason for ending is '${exports.REFUSED_REASON}', which is the reason of a game whose opening was refused`);
+            }
+            if (lastYear === undefined) {
+                problems.push('the calendar has a reason for ending, and no last year to end in');
+            }
         }
         if (!Number.isFinite(firstYear)) {
             problems.push(`the calendar's first year is ${firstYear}`);

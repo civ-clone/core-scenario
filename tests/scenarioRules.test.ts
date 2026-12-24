@@ -20,7 +20,7 @@ import Generator from '@civ-clone/core-world-generator/Generator';
 import PickGenerator from '@civ-clone/core-world-generator/Rules/PickGenerator';
 import PickStartTile from '@civ-clone/core-world-generator/Rules/PickStartTile';
 import Player from '@civ-clone/core-player/Player';
-import { ScenarioError, checkScenario } from '../checks';
+import { REFUSED_REASON, ScenarioError, checkScenario } from '../checks';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import Tile from '@civ-clone/core-world/Tile';
 import World from '@civ-clone/core-world/World';
@@ -253,8 +253,25 @@ describe('scenarioRules', (): void => {
         expect(problemsWith(reason), reason).eql([]);
       });
 
+      expect(problemsWith('')).eql([
+        "the calendar's reason for ending is empty",
+      ]);
+      // A game that ran to its end is not one whose opening was refused.
+      expect(problemsWith(REFUSED_REASON)).eql([
+        "the calendar's reason for ending is 'scenario-refused', which is the reason of a game whose opening was refused",
+      ]);
+
+      const endless = scenario();
+
+      delete endless.calendar!.lastYear;
+      expect(checkScenario(endless)).eql([]);
+
+      endless.calendar!.lastYearReason = 'han-restored';
+      expect(checkScenario(endless)).eql([
+        'the calendar has a reason for ending, and no last year to end in',
+      ]);
+
       [
-        '',
         'Han',
         'han restored',
         'han_restored',

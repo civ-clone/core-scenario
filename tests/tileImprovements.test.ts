@@ -30,6 +30,11 @@ import {
   registerClasses,
   save,
 } from '@civ-clone/core-save-game';
+import Built from '@civ-clone/core-tile-improvement/Rules/Built';
+import City from '@civ-clone/core-city/City';
+import CityCreated from '@civ-clone/core-city/Rules/Created';
+import Criterion from '@civ-clone/core-rule/Criterion';
+import Effect from '@civ-clone/core-rule/Effect';
 import Game from '@civ-clone/core-game/Game';
 import Player from '@civ-clone/core-player/Player';
 import { Scenario } from '../Scenario';
@@ -194,6 +199,85 @@ describe('tile improvements', (): void => {
         .getByTile(loadedWorld.get(2, 1))
         .map((improvement: TileImprovement) => improvement.constructor)
     ).eql([Road, Mine]);
+  });
+
+  it('are returned only if the rule set left them on the map', async (): Promise<void> => {
+    const described = improved();
+
+    // On Chengdu's own tile.
+    described.tileImprovements!.push({
+      position: { x: 1, y: 4 },
+      improvements: [Road, Mine],
+    });
+
+    const { game, players, world } = await offering(described),
+      remove = (tile: Tile, Removed: typeof TileImprovement): void =>
+        game.tileImprovements
+          .getByTile(tile)
+          .filter(
+            (existing: TileImprovement): boolean =>
+              existing.constructor === Removed
+          )
+          .forEach((existing: TileImprovement): void =>
+            game.tileImprovements.unregister(existing)
+          );
+
+    game.rules.register(
+      // As Civilization's mine and irrigation replace each other: here a mine takes the place of a road.
+      new Built(
+        new Criterion(
+          (tile: Tile, improvement: TileImprovement): boolean =>
+            improvement instanceof Mine && tile.x() === 2
+        ),
+        new Effect((tile: Tile): void => remove(tile, Road))
+      ),
+      // As Civilization's city keeps no mine under it.
+      new CityCreated(
+        new Effect((city: City): void => remove(city.tile(), Mine))
+      )
+    );
+
+    const opening = placeOpening(
+      described,
+      game,
+      world,
+      players,
+      glueStub().glue
+    );
+
+    expect(built(game)).eql([
+      ['Mine', 2, 1],
+      ['Road', 3, 3],
+      ['Mine', 6, 3],
+      ['Road', 1, 4],
+    ]);
+    expect(opening.tileImprovements).eql(game.tileImprovements.entries());
+  });
+
+  it('have their tile’s yields worked out afresh, for everyone', async (): Promise<void> => {
+    const { game, players, scenario: described, world } = await offering(),
+      cleared = new Map<Tile, (Player | null)[]>(),
+      clearYieldCache = Tile.prototype.clearYieldCache;
+
+    Tile.prototype.clearYieldCache = function (
+      this: Tile,
+      player: Player | null = null
+    ): void {
+      cleared.set(this, [...(cleared.get(this) ?? []), player]);
+
+      clearYieldCache.call(this, player);
+    };
+
+    try {
+      placeOpening(described, game, world, players, glueStub().glue);
+    } finally {
+      Tile.prototype.clearYieldCache = clearYieldCache;
+    }
+
+    // Nobody's land, which no city's player is shown: cleared for the improvement alone.
+    expect(cleared.get(world.get(6, 3))).eql([null, ...players]);
+    expect(cleared.get(world.get(2, 1))).include.members([null, ...players]);
+    expect(cleared.has(world.get(6, 1))).false;
   });
 
   it('are not built twice where one already is', async (): Promise<void> => {

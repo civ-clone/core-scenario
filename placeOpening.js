@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.endRefused = exports.REFUSED_REASON = exports.placeOpening = exports.checkOpening = void 0;
 const Scenario_1 = require("./Scenario");
 const checks_1 = require("./checks");
+Object.defineProperty(exports, "REFUSED_REASON", { enumerable: true, get: function () { return checks_1.REFUSED_REASON; } });
 const City_1 = require("@civ-clone/core-city/City");
 const endGame_1 = require("@civ-clone/core-turn-based-game/lib/endGame");
 const at = ({ x, y }) => `${x},${y}`;
@@ -197,6 +198,9 @@ const placeOpening = (scenario, game, world, players, glue = {}) => {
             const improvement = new Improvement(tile, game.rules);
             game.tileImprovements.register(improvement);
             opening.tileImprovements.push(improvement);
+            // What the tile yields has changed for everyone, whether or not the rule set's own `Built` rule says so.
+            tile.clearYieldCache(null);
+            players.forEach((player) => tile.clearYieldCache(player));
         });
     });
     scenario.seats.forEach((seat) => {
@@ -268,11 +272,13 @@ const placeOpening = (scenario, game, world, players, glue = {}) => {
             glue.makeTreaty(treaty, player, otherPlayer);
         }
     });
+    // A rule set may take one improvement away as another is built, or as a city is founded on it (in Civilization a
+    //  mine and irrigation replace each other, and a city's tile keeps neither a mine nor a fortress): only what is
+    //  still on the map was placed.
+    opening.tileImprovements = opening.tileImprovements.filter((improvement) => game.tileImprovements.includes(improvement));
     return opening;
 };
 exports.placeOpening = placeOpening;
-/** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
-exports.REFUSED_REASON = 'scenario-refused';
 /**
  * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, whatever `placeOpening` threw, and whether
  *  or not anything was placed.
@@ -281,7 +287,7 @@ exports.REFUSED_REASON = 'scenario-refused';
  *  and a rule set may start its turns all the same. Ended, the game says why it can't be played, through the rule
  *  set's own `GameOver` rules. A game that has already ended is left as it is. Returns whether this ended it.
  */
-const endRefused = (game) => (0, endGame_1.default)(exports.REFUSED_REASON, null, game.gameResult, game.rules, game.turn) !==
+const endRefused = (game) => (0, endGame_1.default)(checks_1.REFUSED_REASON, null, game.gameResult, game.rules, game.turn) !==
     null;
 exports.endRefused = endRefused;
 exports.default = exports.placeOpening;

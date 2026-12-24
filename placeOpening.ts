@@ -10,6 +10,7 @@ import {
   seatOf,
 } from './Scenario';
 import {
+  REFUSED_REASON,
   ScenarioError,
   capitalOf,
   checkScenario,
@@ -49,7 +50,10 @@ export interface ScenarioGlue {
   foundCity?(player: Player, tile: Tile, name: string): City;
 }
 
-/** What `placeOpening` put on the map, in the order it did. */
+/**
+ * What `placeOpening` put on the map, in the order it did. Of the tile improvements, those still there once it was
+ *  done: a rule set may remove one as another is built on its tile, or as a city is founded there.
+ */
 export interface Opening {
   cities: City[];
   units: Unit[];
@@ -355,6 +359,10 @@ export const placeOpening = (
 
         game.tileImprovements.register(improvement);
         opening.tileImprovements.push(improvement);
+
+        // What the tile yields has changed for everyone, whether or not the rule set's own `Built` rule says so.
+        tile.clearYieldCache(null);
+        players.forEach((player: Player): void => tile.clearYieldCache(player));
       });
     }
   );
@@ -475,11 +483,18 @@ export const placeOpening = (
     }
   );
 
+  // A rule set may take one improvement away as another is built, or as a city is founded on it (in Civilization a
+  //  mine and irrigation replace each other, and a city's tile keeps neither a mine nor a fortress): only what is
+  //  still on the map was placed.
+  opening.tileImprovements = opening.tileImprovements.filter(
+    (improvement: TileImprovement): boolean =>
+      game.tileImprovements.includes(improvement)
+  );
+
   return opening;
 };
 
-/** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
-export const REFUSED_REASON = 'scenario-refused';
+export { REFUSED_REASON };
 
 /**
  * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, whatever `placeOpening` threw, and whether

@@ -21,6 +21,8 @@ export declare const sameName: (a: string, b: string) => boolean;
 export declare const nameOf: (Class: unknown) => string;
 /** `value` as words for a problem: never throws, as `String` does for an object with no way to be a string. */
 export declare const said: (value: unknown) => string;
+/** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
+export declare const REFUSED_REASON = 'scenario-refused';
 /** The largest `count` an opening unit may have: more than this on one tile is a slip of the hand. */
 export declare const MAX_UNIT_COUNT = 50;
 /** The largest `size` an opening city may have: `placeOpening` grows a city one citizen at a time. */
@@ -68,7 +70,8 @@ export declare const capitalOf: (seat: Seat) => OpeningCity | undefined;
  * - relations are between two different seats, each pair once;
  * - tile improvements are on the map, each tile once, with at least one class and none twice;
  * - the calendar moves forwards, and ends, if it has a last year, in a year that is a number no earlier than its
- *    first, for a reason, if it gives one, of lower-case words joined by hyphens;
+ *    first, for a reason, if it gives one, of lower-case words joined by hyphens that isn't
+ *    `REFUSED_REASON`, and only with a last year;
  * - no two classes the scenario names share a name, as saves, seats and translations all go by it.
  */
 export declare const checkScenario: (scenario: Scenario) => string[];

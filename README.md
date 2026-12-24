@@ -123,6 +123,9 @@ export const threeKingdoms: Scenario = {
   `availableTileImprovements`, which is also what lets a save name it. They go in the game's own `tileImprovements`,
   so they are saved and loaded as any others, and one already on the tile isn't built again. A city's player sees
   those on the land it is shown. No check is made that the rule set would let one be built on that terrain.
+  The rule set's own rules still apply as each is built, so one may take another away: in Civilization a mine and
+  irrigation replace each other on a tile, and a city founded on a tile removes a mine or a fortress there.
+  `placeOpening` returns only those still on the map when it is done.
 - **`relations`, `calendar`, `tileImprovements`** and everything about a seat past `start` may be left out.
 
 ## Using it
@@ -148,16 +151,17 @@ so they can't be replaced. These answer first, the game takes the first answer, 
 
 A game that reaches its last year ends for the reason `scenario-ended` (`LAST_YEAR_REASON`), or for the calendar's
 own `lastYearReason`, which is lower-case words joined by hyphens: a scenario with more than one ending can name
-each. It is never a rule set's own reason, such as Civilization's `date`, so a host doesn't tell it in the rule set's
-words. What an author gets, as read from core-turn-based-game's `endGame`, civ1-game-end and web-renderer:
+each. A reason needs a last year, and can't be `scenario-refused`. Choose one no rule set uses (Civilization's own
+end date is `date`), or a host will tell the ending in the rule set's words. What an author gets, as read from
+core-turn-based-game's `endGame` and civ1-game-end:
 
 - **No winner.** The result's `winner()` is `null`. Nothing works one out.
 - **The rule set's `GameOver` rules run** as for any ending: none of Civilization's asks what the reason is. It
   sends `game:over`, and with only computer players it carries on with the score final.
-- **A score, yes.** web-renderer scores every ending but `destroyed`, rates it, offers it a place in the hall of fame
-  and offers to keep playing. It does that for a reason it has never heard of too.
-- **The host supplies the words**: strings for `GameOver.<reason>.title` and `GameOver.<reason>.body`, and
-  `HallOfFame.reason.<reason>`, which is otherwise shown as the reason itself.
+- **The host words the ending from the reason**, so the scenario's UI package should supply the strings for it.
+
+**Changed in 0.1.1:** the last year used to end the game for `date`, Civilization's own reason. It is now
+`scenario-ended` unless the calendar names another.
 
 Then, once every player is seated and before the first turn, the glue places the opening:
 
