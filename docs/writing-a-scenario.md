@@ -59,9 +59,17 @@ tile (`PickStartTile`) and its first units (`Spawn` rules). Only then is everyon
 - **Civilization's hook is the `Seated` rule** (`civ1-player/Rules/Seated.ts`), processed once with the world and the
   players, before the first turn. Call `placeOpening` from a `Seated` rule's effect.
 - **That hook has no catch** (`civ1-player/Rules/World/built.ts`): a throw from a `Seated` rule is not handled, and
-  the game starts half set up ([civ-clone/web-renderer#2357](https://github.com/civ-clone/web-renderer/issues/2357)).
-  `placeOpening` checks everything before it changes anything, so catch its `ScenarioError` in the effect and report
-  it.
+  the game starts all the same ([civ-clone/web-renderer#2357](https://github.com/civ-clone/web-renderer/issues/2357)).
+  `placeOpening` checks everything before it changes anything, so what it refuses leaves nothing half placed.
+- **A refused opening must end the game.** The glue has by then switched off Civilization's first Settlers (below),
+  as the plugin loaded and before anyone was seated, so nobody has a city or a unit. Left alone the game starts and
+  its turns go by, year after year, with every seat holding nothing: this was seen, caught or not. So catch the
+  `ScenarioError` in the effect, say its `problems`, and call `endRefused(game)`. The game is then over before its
+  first turn, for the reason `scenario-refused` and with no winner. With computer players alone, one turn then
+  started and none after it: also seen.
+- **Check what can be checked sooner.** A description's own faults are found as the plugin loads, by
+  `scenarioRules` or `assertScenario`, which throw there. `checkOpening` needs the world and the players, who exist
+  only at the hook, so a seat nobody was given, or a world from another map, is found no sooner than that.
 - **Civilization II has no such hook yet.** civ2-player does its own balancing directly.
 - A loaded game, a returning civilization and a civil war's rebels don't pass through `Seated`.
 
@@ -70,7 +78,7 @@ Rules to switch off or replace in Civilization:
 | Rule id | What it does | For a scenario |
 | - | - | - |
 | `civ1-player:players/seated/start-handicap` (`START_HANDICAP_RULE` in `civ1-player/RuleIds`) | Gives poorer starts a second Settlers and random advances | Disable it |
-| `civ1-player:player/spawn/settlers` | Every player's first Settlers, on its start tile | Disable it if the description lists every unit, or replace it for a founder of the scenario's own |
+| `civ1-player:player/spawn/settlers` | Every player's first Settlers, on its start tile | Disable it if the description lists every unit, or replace it for a founder of the scenario's own. Once it is off, a refused opening leaves nobody with anything: end that game with `endRefused` |
 | `civ1-science:research/cost/by-advances-known` (`COST_RULE` in `civ1-science/RuleIds`) | What an advance costs | Replace it with a rule that asks the old one and multiplies, for dearer research |
 | `civ1-game-end:turn/end/date` | Civilization's own end date: the game ends once the year reaches 2100, or 20 years sooner for each level of difficulty above the first, down to 2020 | Disable or replace it for any calendar that can reach those years, whether or not it has a last year of its own |
 | `civ1-game-end:turn/end/conquest` | The game ends when one civilization is left | Leave it, or replace it |
@@ -90,9 +98,18 @@ What the rule set fixes at the start, which `placeOpening` changes afterwards:
   the capital is founded first.
 
 `placeOpening` makes each city as a city-founding unit's action does, by constructing a `City` on the game's rules
-with its name, so the rule set's `Created` rules do the rest. This was read from `base-unit-action-found-city`, not
-tried on Civilization's rules: the test scenario performed that action with a Settlers and renamed the city. If
-founding needs more in some rule set, the glue's `foundCity` does it that way.
+with its name, so the rule set's `Created` rules do the rest. On Civilization's rules that gave each capital one
+Palace, a listed Granary, and its size. If founding needs more in some rule set, the glue's `foundCity` does it that
+way: the test scenario's performed a founder's own action, and the city was then named as described.
+
+**Citizens work only land their player has seen.** Civilization places a city's first citizen as it is founded
+(`civ1-city:city/created/work-city-tile`) and another each time it grows (`civ1-city:city/grow/assign-worker`), each
+on the best tile of the city's that its player's view of the world holds
+(`base-city-lifecycle/lib/assignWorkers.ts`, `getHighestValueAvailableCityTiles`). A citizen with no such tile is made
+an Entertainer, who grows no food. Only a unit reveals land there (`civ1-player:unit/visibility/reveal-tile`), and an
+opening's city is founded where none of its player's units has stood. So `placeOpening` shows the player the tiles
+next to a city before founding it, and all the city's own before it grows. Before it did, a capital placed at size 3
+worked its own tile alone and was at size 2 a turn later. The player therefore starts with that land on its map.
 
 Not in `placeOpening`: showing a player part of the map from the start, which the glue can do with
 `game.playerWorlds.getByPlayer(player).register(...tiles)`. Not possible by any means found: painting borders, which
@@ -102,6 +119,8 @@ only exist with the Culture add-on and follow its culture.
 
 - Civilization's calendar is five `Year` rules with no ids. The scenario's `High` rule answers first, and the year
   survives a save and a load.
+- A game counts turn 0 while it is set up, and the year is asked for then. It is the calendar's first year, as it is
+  on turn 1, and never a year before the calendar begins.
 - `scenarioRules` ends the game with the turn that reaches the calendar's last year, for the reason `date` and with
   no winner.
 - **Civilization's own end date still stands** (`civ1-game-end:turn/end/date`). It asks the game's year, which is now
@@ -210,6 +229,14 @@ A save holding one then fails to load with `Unknown entity type 'Horseman'`
 
 A save also records the plugins it was made with, and is refused where one is missing. So a scenario's save loads
 only where the scenario is installed.
+
+## Installing a scenario in web-renderer
+
+web-renderer's build takes every installed `@civ-clone` package with a `main` for a plugin, and refuses one that no
+set loads (`tools/lib/pluginSets.js`: "is installed, but no set loads it"). core-scenario has a `main`, so it can't
+be installed there on its own. The scenario's plugin lists it in its `dependencies`, and the plugin is in a set's
+`plugins` or is an add-on, in web-renderer's `package.json`: a set loads what its plugins depend on. A copy with no
+such plugin goes in `civ-clone.excludes` there, as `core-scenario`.
 
 ## Checking a scenario
 

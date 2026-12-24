@@ -24,6 +24,7 @@ import Player from '@civ-clone/core-player/Player';
 import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
 import World from '@civ-clone/core-world/World';
+import endGame from '@civ-clone/core-turn-based-game/lib/endGame';
 
 /**
  * What a rule set's glue supplies for an opening: the parts that no `core-` package can do, because the functions
@@ -200,6 +201,10 @@ export const checkOpening = (
  *  each with its improvements and size), units and gold, in the seats' order, and then who has met whom and on what
  *  terms.
  *
+ * A seat's player is shown the land of each of its cities as it is founded: the tiles next to it first, and then all
+ *  the city's own. Without that a rule set that puts citizens to work only on land their player has seen, as
+ *  Civilization does, leaves them idle, and a city placed above size 1 starves in its first turn.
+ *
  * Call it once, from the rule set's glue, when every player is seated and before the first turn: in Civilization,
  *  from a `Seated` rule of civ1-player. `players` are those seated.
  *
@@ -230,13 +235,25 @@ export const placeOpening = (
         (player: Player): boolean =>
           seatOf(scenario, player)?.civilization === CivilizationType
       ) as Player,
+    // A player's view of the world takes `tiles` in. A rule set may place a citizen only on land the city's player
+    //  has seen (Civilization does, and there only a unit reveals land), and a city of an opening is founded where
+    //  none of its player's units has ever stood. A rule set that keeps no such view has none to add to.
+    see = (player: Player, tiles: Tile[]): void => {
+      const [playerWorld] = game.playerWorlds.getBy('player', player);
+
+      playerWorld?.register(...tiles);
+    },
     found = (player: Player, { name, at: position }: OpeningCity): City => {
-      const tile = world.get(position.x, position.y),
-        // One way or the other, never both: a glue's founding that returns nothing has still founded a city.
-        city =
-          glue.foundCity !== undefined
-            ? glue.foundCity(player, tile, name) ?? game.cities.getByTile(tile)
-            : new City(player, tile, name, game.rules, game.workedTiles);
+      const tile = world.get(position.x, position.y);
+
+      // What whoever founded it would have seen from there, so its first citizen has land to work.
+      see(player, [tile, ...tile.getNeighbours()]);
+
+      // One way or the other, never both: a glue's founding that returns nothing has still founded a city.
+      const city =
+        glue.foundCity !== undefined
+          ? glue.foundCity(player, tile, name) ?? game.cities.getByTile(tile)
+          : new City(player, tile, name, game.rules, game.workedTiles);
 
       // The rule set's `Created` rules put a city into the game: without them there is a city nothing knows of.
       if (city === null || game.cities.getByTile(tile) !== city) {
@@ -254,6 +271,9 @@ export const placeOpening = (
       if (city.name() !== name) {
         city.setName(name);
       }
+
+      // All the land that is the city's, before it grows: each new citizen is put to work on it.
+      see(player, city.tiles()?.entries() ?? []);
 
       // Out of every civilization's pool of names, so no city founded later is given it too.
       game.cityNames.claim(name);
@@ -379,5 +399,19 @@ export const placeOpening = (
 
   return opening;
 };
+
+/** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
+export const REFUSED_REASON = 'scenario-refused';
+
+/**
+ * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, when `placeOpening` throws a `ScenarioError`.
+ *
+ * A glue that switches off the units a rule set gives every player has, by then, a game in which nobody has anything,
+ *  and a rule set may start its turns all the same. Ended, the game says why it can't be played, through the rule
+ *  set's own `GameOver` rules. A game that has already ended is left as it is. Returns whether this ended it.
+ */
+export const endRefused = (game: Game): boolean =>
+  endGame(REFUSED_REASON, null, game.gameResult, game.rules, game.turn) !==
+  null;
 
 export default placeOpening;

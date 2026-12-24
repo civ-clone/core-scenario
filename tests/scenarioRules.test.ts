@@ -178,6 +178,20 @@ describe('scenarioRules', (): void => {
       expect(yearOf(calendar, 41)).equal(0);
     });
 
+    it('is the first year before the first turn, and never one before it', (): void => {
+      const calendar = { firstYear: 194, yearsPerTurn: 2 },
+        game = new Game();
+
+      expect(yearOf(calendar, 0)).equal(194);
+      expect(yearOf(calendar, -3)).equal(194);
+
+      game.rules.register(...scenarioRules(scenario(), game));
+
+      // A game counts turn 0 while it is set up.
+      expect(game.turn.value()).equal(0);
+      expect(game.year.value()).equal(194);
+    });
+
     it('is the game’s year, ahead of a rule set’s own', (): void => {
       const game = new Game();
 

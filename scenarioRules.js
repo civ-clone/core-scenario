@@ -22,8 +22,11 @@ const scenarioRuleIds = (id) => ({
 exports.scenarioRuleIds = scenarioRuleIds;
 /** Why a game that reaches the calendar's last year ends (`GameResult#reason`), as Civilization's own end date says. */
 exports.LAST_YEAR_REASON = 'date';
-/** The year of `turn` on a scenario's calendar: the first turn of a game is turn 1. */
-const yearOf = ({ firstYear, yearsPerTurn }, turn) => firstYear + (turn - 1) * yearsPerTurn;
+/**
+ * The year of `turn` on a scenario's calendar: the first turn of a game is turn 1. Before it (a game counts turn 0
+ *  while it is set up, and asks the year then) it is the first year too, and never one before the calendar begins.
+ */
+const yearOf = ({ firstYear, yearsPerTurn }, turn) => firstYear + Math.max(0, turn - 1) * yearsPerTurn;
 exports.yearOf = yearOf;
 /**
  * The rules that put a scenario's map, starts and calendar in place, for `game.rules.register(...)` as the scenario's

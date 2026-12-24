@@ -17,7 +17,15 @@ import {
   seat,
   setUp,
 } from './lib/setUp';
-import { checkOpening, placeOpening } from '../placeOpening';
+import {
+  REFUSED_REASON,
+  checkOpening,
+  endRefused,
+  placeOpening,
+} from '../placeOpening';
+import CityTiles from '@civ-clone/core-city/Rules/Tiles';
+import GameOver from '@civ-clone/core-turn-based-game/Rules/GameOver';
+import GameResult from '@civ-clone/core-turn-based-game/GameResult';
 import City from '@civ-clone/core-city/City';
 import CityCreated from '@civ-clone/core-city/Rules/Created';
 import CityGrowth from '@civ-clone/core-city-growth/CityGrowth';
@@ -210,6 +218,122 @@ describe('placeOpening', (): void => {
 
     expect(asked).eql(['Luoyang', 'Xuchang', 'Chengdu']);
     expect(founded.map((city: City) => city.name())).eql(asked);
+  });
+
+  describe('a rule set that puts a citizen to work only on land its player has seen', (): void => {
+    // As Civilization does: a city's first citizen as it is founded (civ1-city's `Created`), and one more each time
+    //  it grows (its `Grow`), each on the first tile of the city's that its player has seen and nobody works. One
+    //  with no such tile is left idle. There, an idle citizen is an Entertainer, who grows no food.
+    const settle = async (seeing: boolean) => {
+      const { game, founded, players, scenario, world } = await setUp(),
+        seen = new Map<Player, Set<Tile>>(
+          players.map((player: Player): [Player, Set<Tile>] => [
+            player,
+            new Set(),
+          ])
+        ),
+        worked = new Map<City, Tile[]>(),
+        idle = new Map<City, number>(),
+        place = (city: City): void => {
+          const taken = [...worked.values()].flat(),
+            tile = city
+              .tiles()
+              .entries()
+              .find(
+                (candidate: Tile): boolean =>
+                  candidate !== city.tile() &&
+                  seen.get(city.player())!.has(candidate) &&
+                  !taken.includes(candidate)
+              );
+
+          if (tile === undefined) {
+            idle.set(city, (idle.get(city) ?? 0) + 1);
+
+            return;
+          }
+
+          worked.set(city, [...(worked.get(city) ?? []), tile]);
+        };
+
+      // Each player's view of the world, as core-player-world's `PlayerWorld` takes tiles in. With none, as in a rule
+      //  set that keeps no such view, there is nothing for `placeOpening` to add to.
+      Object.defineProperty(game, 'playerWorlds', {
+        value: {
+          getBy: (key: string, player: Player) =>
+            seeing
+              ? [
+                  {
+                    register: (...tiles: Tile[]): void =>
+                      tiles.forEach((tile: Tile) =>
+                        seen.get(player)!.add(tile)
+                      ),
+                  },
+                ]
+              : [],
+        },
+      });
+
+      game.rules.register(
+        new CityTiles(
+          new Effect((city: City) => city.tile().getSurroundingArea(2))
+        ),
+        new CityCreated(new Effect((city: City): void => place(city))),
+        new Grow(new Effect((growth: CityGrowth): void => place(growth.city())))
+      );
+
+      placeOpening(scenario, game, world, players, glueStub().glue);
+
+      return { founded, idle, seen, worked };
+    };
+
+    it('shows each city’s land to its player first, so every citizen it is placed with has work', async (): Promise<void> => {
+      const { founded, idle, seen, worked } = await settle(true);
+
+      // One for the city as it is founded, and one for each time it grew: Luoyang is placed at 3, Xuchang at 2.
+      expect(founded.map((city: City) => worked.get(city)!.length)).eql([
+        3, 2, 1,
+      ]);
+      expect([...idle.values()]).eql([]);
+
+      // All of each city's own land, and not only what is next to it.
+      founded.forEach((city: City): void =>
+        city
+          .tiles()
+          .entries()
+          .forEach(
+            (tile: Tile) => expect(seen.get(city.player())!.has(tile)).true
+          )
+      );
+    });
+
+    it('leaves them idle where a player has no view of the world to show it in', async (): Promise<void> => {
+      const { founded, idle, worked } = await settle(false);
+
+      expect(founded.map((city: City) => idle.get(city))).eql([3, 2, 1]);
+      expect([...worked.values()]).eql([]);
+    });
+  });
+
+  it('endRefused ends the game once, with no winner, for a reason of its own', async (): Promise<void> => {
+    const { game } = await setUp(),
+      over: GameResult[] = [];
+
+    game.rules.register(
+      new GameOver(
+        new Effect((result: GameResult): void => {
+          over.push(result);
+        })
+      )
+    );
+
+    expect(endRefused(game)).true;
+    expect(endRefused(game)).false;
+
+    expect(over).length(1);
+    expect(game.gameResult.get()).equal(over[0]);
+    expect(over[0].reason()).equal(REFUSED_REASON);
+    expect(over[0].winner()).null;
+    expect(over[0].turn()).equal(0);
   });
 
   it('says so, and does not go on for ever, when the rule set will not let a city grow as far as described', async (): Promise<void> => {

@@ -16,9 +16,10 @@ that tie it to the rule set it is played on. The design is tracked in
 | `seatOf(scenario, player)` | The seat a player has, by its civilization, or `undefined` |
 | `fixedMap(map)` | A `Generator` class for a map, which keeps its own size and grid whatever the setup asks for |
 | `scenarioRules(scenario, game)` | The rules that put the map, the start tiles and the calendar in place |
-| `scenarioRuleIds(id)`, `yearOf(calendar, turn)`, `LAST_YEAR_REASON` | Those rules' ids, the calendar's arithmetic, and why a game that reaches its last year ends |
+| `scenarioRuleIds(id)`, `yearOf(calendar, turn)`, `LAST_YEAR_REASON` | Those rules' ids, the calendar's arithmetic (turn 1 is the first year, and so is anything before it), and why a game that reaches its last year ends |
 | `placeOpening(scenario, game, world, players, glue)` | Places the opening position, once everyone is seated |
 | `checkOpening(scenario, game, world, players, glue)` | What stops an opening being placed in this game, changing nothing |
+| `endRefused(game)`, `REFUSED_REASON` | Ends a game whose opening was refused, with no winner and for the reason `scenario-refused`: for the glue's catch |
 | `ScenarioGlue` | The functions a rule set's glue supplies to `placeOpening` |
 | `checkScenario(scenario)`, `assertScenario(scenario)`, `checkMap(map)` | What is wrong with a description, with no game needed: for a scenario's own tests |
 | `ScenarioError` | Thrown with every problem found, in `problems`. Its `changed` says whether the game was touched |
@@ -94,6 +95,9 @@ export const threeKingdoms: Scenario = {
 - **City names.** Each city's name is taken out of every civilization's pool of names. The names its civilization
   keeps for a capital are taken out with its capital too, whatever the scenario calls it: a city-founding unit asks
   for a capital's name every time, so one left behind would name the next city founded.
+- **A city's land is shown to its player** as it is founded: the tiles next to it, and then all the city's own. A
+  rule set may put citizens to work only on land their player has seen, as Civilization does, and without this a city
+  placed above size 1 starves in its first turn.
 - **Units** are supported by no city, as a rule set's starting units are. A `count` is from 1 to 50.
 - **Advances** are added as starting advances, not discoveries. They and the government are given before the seat's
   cities and units are made.
@@ -136,12 +140,35 @@ throws a `ScenarioError` listing every problem, **before changing anything**: it
 with problems of its own is told as those alone. Past that point nothing can be taken back: a `ScenarioError` whose
 `changed` is `true`, or a throw from the rule set's own rules, leaves the position part placed.
 
+A refused opening leaves a game nobody can play, if the glue has switched off the units the rule set gives every
+player: every seat is there with no city and no unit, and the rule set may start its turns all the same. So the glue
+catches the `ScenarioError` and ends the game, which then says why through the rule set's own `GameOver` rules:
+
+```ts
+import { ScenarioError, endRefused, placeOpening } from '@civ-clone/core-scenario';
+
+try {
+  placeOpening(threeKingdoms, game, world, players, glue);
+} catch (error) {
+  if (!(error instanceof ScenarioError)) {
+    throw error;
+  }
+
+  // Say `error.problems` wherever the host shows what went wrong, and then:
+  endRefused(game);
+}
+```
+
+The game's result has the reason `REFUSED_REASON` (`scenario-refused`), no winner, and the turn it was ended in: 0,
+from Civilization's hook. On Civilization's rules, played by computer players, one turn then starts and none after
+it.
+
 ## What the glue must supply
 
 The glue is a small package per scenario and rule set. It does what needs the rule set's own packages:
 
 1. **Call `placeOpening` at the right moment.** In Civilization that is a `Seated` rule of civ1-player. That hook runs
-   with no catch, so catch a `ScenarioError` there and decide what becomes of the game.
+   with no catch, so catch a `ScenarioError` there and end the game with `endRefused`, as above.
 2. **The `ScenarioGlue` functions**, each needed only if the description uses it:
 
    | Function | Needed for | In Civilization and Civilization II |
@@ -151,11 +178,69 @@ The glue is a small package per scenario and rule set. It does what needs the ru
    | `setGold(player, gold)` | A seat with `gold` | The player's treasury of base-city-yield-gold's `Gold` |
    | `foundCity(player, tile, name)` | Never: optional | A rule set whose founding is more than making a `City`. If it returns nothing, the city on the tile is taken as the one it founded |
 
+   For Civilization, each of them from the game's own registries. `makeContact` takes the interactions, the rules
+   and the turn. The treaty functions take base-diplomacy's `Dependencies` (`base-diplomacy/lib/Dependencies`), an
+   object of thirteen of the game's registries, and not the game itself:
+
+   ```ts
+   import { declareWar, makeAlliance, makeCeasefire, makePeace } from '@civ-clone/base-diplomacy/lib/declareWar';
+   import Dependencies from '@civ-clone/base-diplomacy/lib/Dependencies';
+   import { Gold } from '@civ-clone/civ1-treasury/Yields';
+   import { ScenarioGlue } from '@civ-clone/core-scenario';
+   import makeContact from '@civ-clone/base-diplomacy-interaction-contact/makeContact';
+
+   const diplomacy = (): Dependencies => ({
+       cityRegistry: game.cities,
+       clientRegistry: game.clients,
+       interactionRegistry: game.interactions,
+       landMassRegistry: game.landMasses,
+       playerGovernmentRegistry: game.playerGovernments,
+       playerRegistry: game.players,
+       playerWorldRegistry: game.playerWorlds,
+       playerResearchRegistry: game.playerResearch,
+       playerTreasuryRegistry: game.playerTreasuries,
+       ruleRegistry: game.rules,
+       traitRegistry: game.traits,
+       turn: game.turn,
+       unitRegistry: game.units,
+     }),
+     glue: ScenarioGlue = {
+       makeContact: (player, other) => {
+         makeContact(game.interactions, player, other, game.rules, game.turn);
+       },
+       makeTreaty: (treaty, player, other) =>
+         ({
+           war: declareWar,
+           peace: makePeace,
+           ceasefire: makeCeasefire,
+           alliance: makeAlliance,
+         }[treaty](diplomacy(), player, other)),
+       setGold: (player, gold) =>
+         game.playerTreasuries.getByPlayerAndType(player, Gold).set(gold),
+     };
+   ```
+
+   This is the glue of the test scenario, played on Civilization's rules. civ1-treasury's `Gold` is
+   base-city-yield-gold's.
+
 3. **Switch off what the rule set does for a random start** and the scenario doesn't want: the units every player is
    given, and any balancing of starts.
 4. **Anything that replaces content**, with `removeContent` or `keepOnlyContent` so saves still load.
 
 [docs/writing-a-scenario.md](docs/writing-a-scenario.md) has the rule ids and the traps for Civilization.
+
+## Installing it in web-renderer
+
+web-renderer takes every installed `@civ-clone` package that has a `main` for a plugin, and its build refuses one
+that no set loads: "is installed, but no set loads it: add it to a set, or to `excludes`". This package has a `main`
+and registers nothing as it loads. So it is never installed on its own:
+
+- the scenario's plugin lists `@civ-clone/core-scenario` in its own `dependencies`, and
+- the plugin is in a set's `plugins`, or is an add-on (`civ-clone.addOn` in its `package.json`), in web-renderer's
+  `package.json`. A set loads what its plugins depend on, this package with them.
+
+A copy installed for any other reason, with no plugin that depends on it in a set, goes in `civ-clone.excludes`
+there, by its directory's name: `core-scenario`.
 
 ## Replacing content
 

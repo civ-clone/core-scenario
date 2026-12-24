@@ -1,9 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.placeOpening = exports.checkOpening = void 0;
+exports.endRefused = exports.REFUSED_REASON = exports.placeOpening = exports.checkOpening = void 0;
 const Scenario_1 = require("./Scenario");
 const checks_1 = require("./checks");
 const City_1 = require("@civ-clone/core-city/City");
+const endGame_1 = require("@civ-clone/core-turn-based-game/lib/endGame");
 const at = ({ x, y }) => `${x},${y}`;
 /**
  * What stops a scenario's opening being placed in this game, one line for each problem, and none if it can be. Nothing
@@ -101,6 +102,10 @@ exports.checkOpening = checkOpening;
  *  each with its improvements and size), units and gold, in the seats' order, and then who has met whom and on what
  *  terms.
  *
+ * A seat's player is shown the land of each of its cities as it is founded: the tiles next to it first, and then all
+ *  the city's own. Without that a rule set that puts citizens to work only on land their player has seen, as
+ *  Civilization does, leaves them idle, and a city placed above size 1 starves in its first turn.
+ *
  * Call it once, from the rule set's glue, when every player is seated and before the first turn: in Civilization,
  *  from a `Seated` rule of civ1-player. `players` are those seated.
  *
@@ -118,11 +123,20 @@ const placeOpening = (scenario, game, world, players, glue = {}) => {
     if (problems.length > 0) {
         throw new checks_1.ScenarioError(scenario.id, problems);
     }
-    const opening = { cities: [], units: [] }, playerOf = (CivilizationType) => players.find((player) => { var _a; return ((_a = (0, Scenario_1.seatOf)(scenario, player)) === null || _a === void 0 ? void 0 : _a.civilization) === CivilizationType; }), found = (player, { name, at: position }) => {
-        var _a;
-        const tile = world.get(position.x, position.y), 
+    const opening = { cities: [], units: [] }, playerOf = (CivilizationType) => players.find((player) => { var _a; return ((_a = (0, Scenario_1.seatOf)(scenario, player)) === null || _a === void 0 ? void 0 : _a.civilization) === CivilizationType; }), 
+    // A player's view of the world takes `tiles` in. A rule set may place a citizen only on land the city's player
+    //  has seen (Civilization does, and there only a unit reveals land), and a city of an opening is founded where
+    //  none of its player's units has ever stood. A rule set that keeps no such view has none to add to.
+    see = (player, tiles) => {
+        const [playerWorld] = game.playerWorlds.getBy('player', player);
+        playerWorld === null || playerWorld === void 0 ? void 0 : playerWorld.register(...tiles);
+    }, found = (player, { name, at: position }) => {
+        var _a, _b, _c;
+        const tile = world.get(position.x, position.y);
+        // What whoever founded it would have seen from there, so its first citizen has land to work.
+        see(player, [tile, ...tile.getNeighbours()]);
         // One way or the other, never both: a glue's founding that returns nothing has still founded a city.
-        city = glue.foundCity !== undefined
+        const city = glue.foundCity !== undefined
             ? (_a = glue.foundCity(player, tile, name)) !== null && _a !== void 0 ? _a : game.cities.getByTile(tile)
             : new City_1.default(player, tile, name, game.rules, game.workedTiles);
         // The rule set's `Created` rules put a city into the game: without them there is a city nothing knows of.
@@ -134,6 +148,8 @@ const placeOpening = (scenario, game, world, players, glue = {}) => {
         if (city.name() !== name) {
             city.setName(name);
         }
+        // All the land that is the city's, before it grows: each new citizen is put to work on it.
+        see(player, (_c = (_b = city.tiles()) === null || _b === void 0 ? void 0 : _b.entries()) !== null && _c !== void 0 ? _c : []);
         // Out of every civilization's pool of names, so no city founded later is given it too.
         game.cityNames.claim(name);
         return city;
@@ -210,5 +226,17 @@ const placeOpening = (scenario, game, world, players, glue = {}) => {
     return opening;
 };
 exports.placeOpening = placeOpening;
+/** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
+exports.REFUSED_REASON = 'scenario-refused';
+/**
+ * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, when `placeOpening` throws a `ScenarioError`.
+ *
+ * A glue that switches off the units a rule set gives every player has, by then, a game in which nobody has anything,
+ *  and a rule set may start its turns all the same. Ended, the game says why it can't be played, through the rule
+ *  set's own `GameOver` rules. A game that has already ended is left as it is. Returns whether this ended it.
+ */
+const endRefused = (game) => (0, endGame_1.default)(exports.REFUSED_REASON, null, game.gameResult, game.rules, game.turn) !==
+    null;
+exports.endRefused = endRefused;
 exports.default = exports.placeOpening;
 //# sourceMappingURL=placeOpening.js.map
