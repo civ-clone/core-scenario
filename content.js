@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.keepOnlyContent = exports.removeContent = exports.keepLoadable = void 0;
+const DataObject_1 = require("@civ-clone/core-data-object/DataObject");
 /**
  * Keeps `Classes` known to this game's saves, whatever registries they are in or out of. For a class a scenario puts
  *  into play without registering it anywhere a save looks: a unit it only places, which no city can build.
@@ -12,7 +13,8 @@ const keepLoadable = (game, ...Classes) => game.classes.register(...Classes);
 exports.keepLoadable = keepLoadable;
 /**
  * Takes `Classes` out of one of `game`'s registries, and keeps them known to its saves (`keepLoadable`). Returns those
- *  taken out.
+ *  taken out: a class that wasn't in the registry is left alone. If one can't be kept, for having the name of another
+ *  class the game knows, it throws with nothing changed.
  *
  * Taking a class out stops it being offered: an advance to research, something for a city to build, a civilization to
  *  play. It doesn't stop it entering play another way. A goody hut or the barbarians can still make a unit no city can
@@ -20,10 +22,24 @@ exports.keepLoadable = keepLoadable;
  *  (civ-clone/web-renderer#2355).
  */
 const removeContent = (game, registry, Classes) => {
-    // Before anything is taken out: a class of a name another has is refused here, with nothing changed.
-    (0, exports.keepLoadable)(game, ...Classes);
-    registry.unregister(...Classes);
-    return Classes;
+    // Only what is there to take out, each once.
+    const registered = registry.entries(), taken = Classes.filter((Class, index) => registered.includes(Class) && Classes.indexOf(Class) === index), names = new Map();
+    // Every class is looked at before anything is changed: `ClassRegistry#register` refuses a class named as another
+    //  is, and would by then have kept those before it.
+    taken.forEach((Class) => {
+        var _a;
+        const name = (0, DataObject_1.typeNameOf)(Class), known = (_a = game.classes.get(name)) !== null && _a !== void 0 ? _a : names.get(name);
+        if (name.length <= 1) {
+            throw new TypeError(`A class with no name of its own can't be kept loadable: a save names each thing by its class.`);
+        }
+        if (known !== undefined && known !== null && known !== Class) {
+            throw new TypeError(`Two classes are named '${name}', so a save couldn't tell them apart: nothing was taken out.`);
+        }
+        names.set(name, Class);
+    });
+    (0, exports.keepLoadable)(game, ...taken);
+    registry.unregister(...taken);
+    return taken;
 };
 exports.removeContent = removeContent;
 /**

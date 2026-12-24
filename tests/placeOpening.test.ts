@@ -5,6 +5,7 @@ import {
   Paper,
   Shu,
   Spearman,
+  Walls,
   Warlords,
   Wei,
   Wu,
@@ -28,7 +29,9 @@ import Game from '@civ-clone/core-game/Game';
 import Player from '@civ-clone/core-player/Player';
 import { Scenario } from '../Scenario';
 import { ScenarioError } from '../checks';
+import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
+import UnitCreated from '@civ-clone/core-unit/Rules/Created';
 import World from '@civ-clone/core-world/World';
 import { expect } from 'chai';
 import scenarioRules from '../scenarioRules';
@@ -220,11 +223,121 @@ describe('placeOpening', (): void => {
       )
     );
 
+    expect(() => placeOpening(scenario, game, world, players, glueStub().glue))
+      .throw(
+        ScenarioError,
+        "'Luoyang' was to have a size of 3, and the rule set left it at 2"
+      )
+      // The city is there: this is no check that came before any change.
+      .with.property('changed', true);
+  });
+
+  it('founds no second city when the glue’s founding returns nothing, and finds the one it made', async (): Promise<void> => {
+    const { game, founded, players, scenario, world } = await setUp();
+
+    placeOpening(scenario, game, world, players, {
+      ...glueStub().glue,
+      // As a unit's action does: the city is made, and nothing is returned.
+      foundCity: ((player: Player, tile: Tile, name: string): void => {
+        new City(player, tile, name, game.rules, game.workedTiles);
+      }) as any,
+    });
+
+    expect(founded.map((city: City) => city.name())).eql([
+      'Luoyang',
+      'Xuchang',
+      'Chengdu',
+    ]);
+    expect(game.cities.length).equal(3);
+  });
+
+  it('says so, and founds nothing itself, when the glue’s founding makes no city', async (): Promise<void> => {
+    const { game, founded, players, scenario, world } = await setUp();
+
     expect(() =>
-      placeOpening(scenario, game, world, players, glueStub().glue)
-    ).throw(
-      "test-scenario: 'Luoyang' was to have a size of 3, and the rule set left it at 2."
+      placeOpening(scenario, game, world, players, {
+        ...glueStub().glue,
+        foundCity: ((): void => {}) as any,
+      })
+    )
+      .throw(
+        ScenarioError,
+        "'Luoyang' was founded at 1,1, and the game has no such city there"
+      )
+      .with.property('changed', true);
+    expect(founded).eql([]);
+  });
+
+  it('takes a civilization’s names for a capital with its capital, so no later city is given one', async (): Promise<void> => {
+    const { game, players, scenario, world } = await setUp();
+
+    game.cityNames.register(
+      // Wei's own names, as a rule set registers them: one for the capital, which isn't the scenario's name for it.
+      new CityName('Ye', Wei, true),
+      new CityName('Chenliu', Wei),
+      // Wu has no cities in the scenario, so its capital is still to come.
+      new CityName('Jianye', Wu, true),
+      new CityName('Wuchang', Wu)
     );
+
+    placeOpening(scenario, game, world, players, glueStub().glue);
+
+    // What a city-founding unit asks for, every time (base-unit-action-found-city).
+    expect(game.cityNames.takeCapitalByCivilization(Wei)).equal('Chenliu');
+    expect(game.cityNames.takeCapitalByCivilization(Wu)).equal('Jianye');
+  });
+
+  it('gives an improvement by its own class, whatever classes of it the city has', async (): Promise<void> => {
+    class Bastion extends Walls {}
+
+    const described = scenario();
+
+    described.seats[0].cities![1].improvements = [Bastion, Walls, Walls];
+
+    const { game, founded, players, world } = await setUp(described);
+
+    placeOpening(described, game, world, players, glueStub().glue);
+
+    expect(improvementsOf(game, founded[0])).eql([
+      'Palace',
+      'Bastion',
+      'Walls',
+    ]);
+  });
+
+  it('gives a seat its government and advances before its cities and units are made', async (): Promise<void> => {
+    const { game, players, scenario, world } = await setUp(),
+      seen: [string, unknown, number][] = [],
+      see = (what: string, player: Player): void => {
+        seen.push([
+          what,
+          game.playerGovernments.getByPlayer(player).current()?.constructor,
+          game.playerResearch.getByPlayer(player).complete().length,
+        ]);
+      };
+
+    game.rules.register(
+      new CityCreated(
+        new Effect((city: City): void => see(city.name(), city.player()))
+      ),
+      new UnitCreated(
+        new Effect((unit: Unit): void =>
+          see(unit.constructor.name, unit.player())
+        )
+      )
+    );
+
+    placeOpening(scenario, game, world, players, glueStub().glue);
+
+    expect(seen).eql([
+      ['Luoyang', Warlords, 2],
+      ['Xuchang', Warlords, 2],
+      ['Spearman', Warlords, 2],
+      ['Spearman', Warlords, 2],
+      ['Junk', Warlords, 2],
+      ['Chengdu', undefined, 1],
+      ['Spearman', undefined, 1],
+    ]);
   });
 
   it('needs none of the glue for a scenario with no gold and no relations', async (): Promise<void> => {
@@ -252,9 +365,12 @@ describe('placeOpening', (): void => {
     const world = await buildWorld(game),
       players = [Wei, Shu, Wu].map((Type) => seat(game, Type));
 
-    expect(() =>
-      placeOpening(described, game, world, players, glueStub().glue)
-    ).throw(/'Luoyang' was founded at 1,1, and the game has no such city/);
+    expect(() => placeOpening(described, game, world, players, glueStub().glue))
+      .throw(
+        ScenarioError,
+        /'Luoyang' was founded at 1,1, and the game has no such city/
+      )
+      .with.property('changed', true);
   });
 
   describe('refuses, with nothing changed and nothing asked of the glue', (): void => {
@@ -286,6 +402,7 @@ describe('placeOpening', (): void => {
         );
       } catch (error) {
         expect(error).instanceOf(ScenarioError);
+        expect((error as ScenarioError).changed).false;
 
         problems = (error as ScenarioError).problems;
       }
@@ -413,14 +530,43 @@ describe('placeOpening', (): void => {
       ]);
     });
 
-    it('everything wrong at once, each said', async (): Promise<void> => {
+    it('a description with problems, told as those alone', async (): Promise<void> => {
       expect(
         await refused(
           (bad) => (bad.seats[0].start = { x: 9, y: 9 }),
           ({ players }) => ({ glue: {}, players: players.slice(1) })
         )
+      ).eql(['the start of Wei is at 9,9, which is off the map']);
+    });
+
+    it('a description that is not one, as a ScenarioError and not whatever reading it throws', async (): Promise<void> => {
+      expect(await refused((bad) => delete (bad.seats[0] as any).leaders)).eql([
+        'Wei has no leader',
+      ]);
+      expect(
+        await refused((bad) => ((bad.seats[1] as any).civilization = 'Shu'))
+      ).include('the civilization of seat 1 is not a class');
+      expect(
+        await refused((bad) => ((bad.seats[1] as any).civilization = null))
+      ).include('the civilization of seat 1 is not a class');
+      expect(await refused((bad) => ((bad as any).seats = null))).include(
+        'the seats are not a list'
+      );
+    });
+
+    it('two seats on one tile', async (): Promise<void> => {
+      expect(await refused((bad) => (bad.seats[2].start = { x: 3, y: 3 }))).eql(
+        ["the start of Wu is at 3,3, where Wei's city 'Xuchang' is"]
+      );
+    });
+
+    it('everything wrong with the game at once, each said', async (): Promise<void> => {
+      expect(
+        await refused(undefined, ({ players }) => ({
+          glue: {},
+          players: players.slice(1),
+        }))
       ).eql([
-        'the start of Wei is at 9,9, which is off the map',
         'Wei has a seat, and no player has that civilization',
         'seats have met, and the glue has no `makeContact`',
         'seats have treaties, and the glue has no `makeTreaty`',

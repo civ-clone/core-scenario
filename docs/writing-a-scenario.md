@@ -72,7 +72,7 @@ Rules to switch off or replace in Civilization:
 | `civ1-player:players/seated/start-handicap` (`START_HANDICAP_RULE` in `civ1-player/RuleIds`) | Gives poorer starts a second Settlers and random advances | Disable it |
 | `civ1-player:player/spawn/settlers` | Every player's first Settlers, on its start tile | Disable it if the description lists every unit, or replace it for a founder of the scenario's own |
 | `civ1-science:research/cost/by-advances-known` (`COST_RULE` in `civ1-science/RuleIds`) | What an advance costs | Replace it with a rule that asks the old one and multiplies, for dearer research |
-| `civ1-game-end:turn/end/date` | Civilization's own end date | Disable or replace it when the calendar has a last year |
+| `civ1-game-end:turn/end/date` | Civilization's own end date: the game ends once the year reaches 2100, or 20 years sooner for each level of difficulty above the first, down to 2020 | Disable or replace it for any calendar that can reach those years, whether or not it has a last year of its own |
 | `civ1-game-end:turn/end/conquest` | The game ends when one civilization is left | Leave it, or replace it |
 | `civ1-barbarians:turn/start/sea-landing`, `civ1-barbarians:turn/start/land-uprising` (`LAND_UPRISING_RULE` in `civ1-barbarians/RuleIds`), `civ1-barbarians:goody-hut/barbarians/horde` | Barbarians, who arrive as Civilization's own units | Disable them to keep those units out |
 
@@ -104,6 +104,10 @@ only exist with the Culture add-on and follow its culture.
   survives a save and a load.
 - `scenarioRules` ends the game with the turn that reaches the calendar's last year, for the reason `date` and with
   no winner.
+- **Civilization's own end date still stands** (`civ1-game-end:turn/end/date`). It asks the game's year, which is now
+  the scenario's, and ends the game from 2020 to 2100 by difficulty. A calendar that never reaches 2020 never meets
+  it. One that does, with a later last year or none, is ended there by Civilization unless the glue disables or
+  replaces that rule.
 - Civilization's retirement warning (`civ1-game-end:turn/start/retirement-warning`) reads its own end year, and never
   fires on another calendar.
 
@@ -218,9 +222,11 @@ expect(checkScenario(threeKingdoms)).eql([]);
 ```
 
 It finds, with no game needed: a map whose rows don't fit its size or whose letters the legend hasn't; a start tile
-or a city off the map or in the sea; two cities of one name or on one tile; a seat with two capitals, no leader or
-another civilization's leader; a relation with a civilization that has no seat; a calendar that doesn't move
-forwards; and two classes of one name.
+or a city off the map or in the sea; two cities of one name or on one tile; a tile two seats claim, as a start, a
+city or where a unit stands; a seat with two capitals, no leader or another civilization's leader; a unit count that
+isn't from 1 to 50, or gold that isn't a whole number; a relation with a civilization that has no seat; a calendar
+that doesn't move forwards; and two classes of one name. It never throws, whatever it is given: a description with a
+part missing or of the wrong kind is told as a problem.
 
 It can't find what only a game shows: whether the rule set lets a city stand on that terrain, whether a unit can
 stand where it is put (a ship on land), or whether the seats' colours are far enough apart, which is the renderer's

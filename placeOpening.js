@@ -4,12 +4,11 @@ exports.placeOpening = exports.checkOpening = void 0;
 const Scenario_1 = require("./Scenario");
 const checks_1 = require("./checks");
 const City_1 = require("@civ-clone/core-city/City");
-const DataObject_1 = require("@civ-clone/core-data-object/DataObject");
 const at = ({ x, y }) => `${x},${y}`;
-const nameOf = (Class) => (0, DataObject_1.typeNameOf)(Class);
 /**
  * What stops a scenario's opening being placed in this game, one line for each problem, and none if it can be. Nothing
- *  is changed. Beyond the description's own problems (`checkScenario`):
+ *  is changed, and nothing is thrown. A description with problems of its own (`checkScenario`) is told as those alone,
+ *  as nothing more can be said of one that can't be read. Otherwise:
  *
  * - the world was made from the scenario's map;
  * - every seat has one of `players`, by its civilization;
@@ -20,7 +19,11 @@ const nameOf = (Class) => (0, DataObject_1.typeNameOf)(Class);
  */
 const checkOpening = (scenario, game, world, players, glue = {}) => {
     var _a;
-    const problems = (0, checks_1.checkScenario)(scenario), { map } = scenario, fits = world.generatorId() === map.id &&
+    const problems = (0, checks_1.checkScenario)(scenario);
+    if (problems.length > 0) {
+        return problems;
+    }
+    const { map } = scenario, fits = world.generatorId() === map.id &&
         world.width() === map.width &&
         world.height() === map.height;
     if (!fits) {
@@ -28,7 +31,7 @@ const checkOpening = (scenario, game, world, players, glue = {}) => {
     }
     const land = (what, position) => {
         // Off the map is told by `checkScenario`, and a world that isn't the map's has other tiles.
-        if (!fits || !(0, checks_1.onMap)(position, map.width, map.height)) {
+        if (!fits) {
             return;
         }
         if (!world.get(position.x, position.y).isLand()) {
@@ -37,7 +40,7 @@ const checkOpening = (scenario, game, world, players, glue = {}) => {
     };
     scenario.seats.forEach((seat) => {
         var _a, _b;
-        const who = nameOf(seat.civilization), seated = players.filter((player) => (0, Scenario_1.seatOf)(scenario, player) === seat);
+        const who = (0, checks_1.nameOf)(seat.civilization), seated = players.filter((player) => (0, Scenario_1.seatOf)(scenario, player) === seat);
         if (seated.length !== 1) {
             problems.push(seated.length === 0
                 ? `${who} has a seat, and no player has that civilization`
@@ -48,7 +51,6 @@ const checkOpening = (scenario, game, world, players, glue = {}) => {
             const what = `${who}'s city '${city.name}'`;
             land(what, city.at);
             if (fits &&
-                (0, checks_1.onMap)(city.at, map.width, map.height) &&
                 game.cities.getByTile(world.get(city.at.x, city.at.y)) !== null) {
                 problems.push(`${what} is at ${at(city.at)}, where a city stands`);
             }
@@ -95,15 +97,17 @@ const checkOpening = (scenario, game, world, players, glue = {}) => {
 };
 exports.checkOpening = checkOpening;
 /**
- * Puts a scenario's opening position in place: each seat's government, cities (the capital first, then each with its
- *  improvements and size), units, advances and gold, in the seats' order, and then who has met whom and on what terms.
+ * Puts a scenario's opening position in place: each seat's government, advances, cities (the capital first, then
+ *  each with its improvements and size), units and gold, in the seats' order, and then who has met whom and on what
+ *  terms.
  *
  * Call it once, from the rule set's glue, when every player is seated and before the first turn: in Civilization,
  *  from a `Seated` rule of civ1-player. `players` are those seated.
  *
  * Everything is checked first (`checkOpening`), and a `ScenarioError` listing every problem is thrown before anything
- *  is changed. Past that point a throw from the rule set's own rules leaves a position part placed, as there is no
- *  taking a city back: the caller decides what becomes of the game.
+ *  is changed (its `changed` is `false`). Past that point there is no taking a city back: a `ScenarioError` whose
+ *  `changed` is `true`, or a throw from the rule set's own rules, leaves a position part placed, and the caller decides
+ *  what becomes of the game.
  *
  * The units and the start a rule set gives every player are not its concern: the glue switches those rules off, or
  *  the scenario allows for what they give.
@@ -115,11 +119,17 @@ const placeOpening = (scenario, game, world, players, glue = {}) => {
         throw new checks_1.ScenarioError(scenario.id, problems);
     }
     const opening = { cities: [], units: [] }, playerOf = (CivilizationType) => players.find((player) => { var _a; return ((_a = (0, Scenario_1.seatOf)(scenario, player)) === null || _a === void 0 ? void 0 : _a.civilization) === CivilizationType; }), found = (player, { name, at: position }) => {
-        var _a, _b;
-        const tile = world.get(position.x, position.y), city = (_b = (_a = glue.foundCity) === null || _a === void 0 ? void 0 : _a.call(glue, player, tile, name)) !== null && _b !== void 0 ? _b : new City_1.default(player, tile, name, game.rules, game.workedTiles);
+        var _a;
+        const tile = world.get(position.x, position.y), 
+        // One way or the other, never both: a glue's founding that returns nothing has still founded a city.
+        city = glue.foundCity !== undefined
+            ? (_a = glue.foundCity(player, tile, name)) !== null && _a !== void 0 ? _a : game.cities.getByTile(tile)
+            : new City_1.default(player, tile, name, game.rules, game.workedTiles);
         // The rule set's `Created` rules put a city into the game: without them there is a city nothing knows of.
-        if (game.cities.getByTile(tile) !== city) {
-            throw new Error(`${scenario.id}: '${name}' was founded at ${at(position)}, and the game has no such city there.`);
+        if (city === null || game.cities.getByTile(tile) !== city) {
+            throw new checks_1.ScenarioError(scenario.id, [
+                `'${name}' was founded at ${at(position)}, and the game has no such city there`,
+            ], true);
         }
         if (city.name() !== name) {
             city.setName(name);
@@ -131,22 +141,35 @@ const placeOpening = (scenario, game, world, players, glue = {}) => {
     scenario.seats.forEach((seat) => {
         var _a, _b, _c, _d, _e;
         const player = playerOf(seat.civilization), capital = (0, checks_1.capitalOf)(seat);
-        // First, so that what follows happens under it.
+        // First, so that what follows happens under them: a rule set may look at either as a city or a unit is made.
         if (seat.government !== undefined) {
             game.playerGovernments.getByPlayer(player).set(new seat.government());
         }
+        if (((_a = seat.advances) !== null && _a !== void 0 ? _a : []).length > 0) {
+            const research = game.playerResearch.getByPlayer(player);
+            ((_b = seat.advances) !== null && _b !== void 0 ? _b : []).forEach((AdvanceType) => research.addAdvance(AdvanceType, { starting: true }));
+        }
         [
-            ...((_a = seat.cities) !== null && _a !== void 0 ? _a : []).filter((city) => city === capital),
-            ...((_b = seat.cities) !== null && _b !== void 0 ? _b : []).filter((city) => city !== capital),
+            ...((_c = seat.cities) !== null && _c !== void 0 ? _c : []).filter((city) => city === capital),
+            ...((_d = seat.cities) !== null && _d !== void 0 ? _d : []).filter((city) => city !== capital),
         ].forEach((description) => {
             var _a, _b;
             const city = found(player, description);
             opening.cities.push(city);
+            // The names the civilization keeps for a capital go with it. A city-founding unit asks for a capital's name
+            //  every time (base-unit-action-found-city), so one left in the pool would name the next city anyone founds.
+            if (description === capital) {
+                game.cityNames
+                    .filter((cityName) => cityName.civilization() === seat.civilization &&
+                    cityName.capital())
+                    .forEach((cityName) => game.cityNames.claim(cityName.name()));
+            }
             ((_a = description.improvements) !== null && _a !== void 0 ? _a : []).forEach((Improvement) => {
-                // What the rule set gave the city itself, as a first city's palace, isn't given twice.
+                // What the rule set gave the city itself, as a first city's palace, isn't given twice. By its own class: one
+                //  that extends it is another improvement.
                 if (game.cityImprovements
                     .getByCity(city)
-                    .some((improvement) => improvement instanceof Improvement)) {
+                    .some((improvement) => improvement.constructor === Improvement)) {
                     return;
                 }
                 // As a city that completes one makes it: the rule set's `Created` rules put it in the game.
@@ -161,20 +184,18 @@ const placeOpening = (scenario, game, world, players, glue = {}) => {
                     growth.grow();
                 }
                 if (growth.size() !== size) {
-                    throw new Error(`${scenario.id}: '${description.name}' was to have a size of ${size}, and the rule set left it at ${growth.size()}.`);
+                    throw new checks_1.ScenarioError(scenario.id, [
+                        `'${description.name}' was to have a size of ${size}, and the rule set left it at ${growth.size()}`,
+                    ], true);
                 }
             }
         });
-        ((_c = seat.units) !== null && _c !== void 0 ? _c : []).forEach(({ type: UnitType, at: position, count = 1 }) => {
+        ((_e = seat.units) !== null && _e !== void 0 ? _e : []).forEach(({ type: UnitType, at: position, count = 1 }) => {
             const tile = world.get(position.x, position.y);
             for (let made = 0; made < count; made++) {
                 opening.units.push(new UnitType(null, player, tile, game.rules));
             }
         });
-        if (((_d = seat.advances) !== null && _d !== void 0 ? _d : []).length > 0) {
-            const research = game.playerResearch.getByPlayer(player);
-            ((_e = seat.advances) !== null && _e !== void 0 ? _e : []).forEach((AdvanceType) => research.addAdvance(AdvanceType, { starting: true }));
-        }
         if (seat.gold !== undefined) {
             glue.setGold(player, seat.gold);
         }

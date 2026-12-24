@@ -16,9 +16,9 @@ const Generator_1 = require("@civ-clone/core-world-generator/Generator");
 const fixedMap = (map) => {
     const problems = (0, checks_1.checkMap)(map);
     if (problems.length > 0) {
-        throw new checks_1.ScenarioError(map.id, problems);
+        throw new checks_1.ScenarioError(String(map === null || map === void 0 ? void 0 : map.id), problems);
     }
-    const letters = Array.from((0, checks_1.mapRows)(map).join(''));
+    const letters = (0, checks_1.mapRows)(map).reduce((all, row) => all.concat(row), []);
     return class FixedMapGenerator extends Generator_1.default {
         constructor(height, width, options = {}) {
             // A topology made for the size that was asked for wouldn't fit: the generator makes its own from the id.

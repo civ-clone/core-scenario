@@ -17,10 +17,13 @@ export const fixedMap = (map: FixedMap): typeof Generator => {
   const problems = checkMap(map);
 
   if (problems.length > 0) {
-    throw new ScenarioError(map.id, problems);
+    throw new ScenarioError(String(map?.id), problems);
   }
 
-  const letters = Array.from(mapRows(map).join(''));
+  const letters = mapRows(map).reduce(
+    (all: string[], row: string[]): string[] => all.concat(row),
+    []
+  );
 
   return class FixedMapGenerator extends Generator {
     constructor(

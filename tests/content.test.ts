@@ -93,10 +93,38 @@ describe('removeContent', (): void => {
     game.advances.register(Clash);
     keepLoadable(game, Paper);
 
+    // Bronze comes first, and could be kept: it isn't, as the clash after it is found before anything is changed.
     expect(() => removeContent(game, game.advances, [Bronze, Clash])).throw(
-      /Two classes claim the type 'Paper'/
+      /Two classes are named 'Paper'.*nothing was taken out/
     );
     expect(game.advances.entries()).eql([Bronze, Paper, Stirrup, Clash]);
+    expect(game.classes.has('Bronze')).false;
+  });
+
+  it('refuses two classes of one name in what it is given, with nothing changed', (): void => {
+    const game = gameWithAdvances(),
+      Clash = { Paper: class extends Advance {} }.Paper;
+
+    game.advances.register(Clash);
+
+    expect(() =>
+      removeContent(game, game.advances, [Bronze, Paper, Clash])
+    ).throw(/Two classes are named 'Paper'/);
+    expect(game.advances.entries()).eql([Bronze, Paper, Stirrup, Clash]);
+    expect(game.classes.has('Bronze')).false;
+    expect(game.classes.has('Paper')).false;
+  });
+
+  it('leaves alone, and does not return, a class that was not in the registry', (): void => {
+    const game = gameWithAdvances();
+
+    class Unknown extends Advance {}
+
+    expect(removeContent(game, game.advances, [Unknown, Paper, Paper])).eql([
+      Paper,
+    ]);
+    expect(game.advances.entries()).eql([Bronze, Stirrup]);
+    expect(game.classes.has('Unknown')).false;
   });
 });
 

@@ -1,22 +1,40 @@
-import { FixedMap, Position, Scenario, Seat } from './Scenario';
+import {
+  FixedMap,
+  OpeningCity,
+  OpeningUnit,
+  Position,
+  Relation,
+  Scenario,
+  Seat,
+  Treaty,
+} from './Scenario';
 import { Land } from '@civ-clone/core-terrain/Types';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import createTopology from '@civ-clone/core-world/topologies';
 import { typeNameOf } from '@civ-clone/core-data-object/DataObject';
 
-/** What is wrong with a scenario, every problem found and not only the first: `problems` has one line for each. */
+/**
+ * What is wrong with a scenario, every problem found and not only the first: `problems` has one line for each.
+ *
+ * `changed` says whether the game was touched. It is `false` for everything found by checking, which comes before any
+ *  change, and `true` when placing an opening stopped part way, with some of it in the game.
+ */
 export class ScenarioError extends Error {
   readonly problems: string[];
+  readonly changed: boolean;
 
-  constructor(id: string, problems: string[]) {
+  constructor(id: string, problems: string[], changed: boolean = false) {
     super(
-      `The scenario '${id}' can't be used:\n${problems
+      `The scenario '${id}' ${
+        changed ? 'was only part placed' : "can't be used"
+      }:\n${problems
         .map((problem: string): string => `- ${problem}`)
         .join('\n')}`
     );
 
     this.name = 'ScenarioError';
     this.problems = problems;
+    this.changed = changed;
   }
 }
 
@@ -28,28 +46,59 @@ export const sameName = (a: string, b: string): boolean =>
 
 type Named = { name: string; type?: string };
 
-const nameOf = (Class: unknown): string =>
+/** A class's name as a save has it, or a word for anything that isn't a class: never throws. */
+export const nameOf = (Class: unknown): string =>
   typeof Class === 'function' ? typeNameOf(Class as Named) : String(Class);
 
-/** The map's rows, north to south, without blank lines or the white space around each. */
-export const mapRows = (map: FixedMap): string[] =>
-  map.terrain
+const isObject = (value: unknown): value is Record<string, any> =>
+  typeof value === 'object' && value !== null;
+
+// A list a description may leave out. Anything else that isn't a list is said once, and read as none.
+const listOf = <T>(problems: string[], what: string, value: unknown): T[] => {
+  if (value === undefined) {
+    return [];
+  }
+
+  if (!Array.isArray(value)) {
+    problems.push(`${what} are not a list`);
+
+    return [];
+  }
+
+  return value;
+};
+
+const TREATIES: Treaty[] = ['war', 'peace', 'ceasefire', 'alliance'];
+
+/** The largest `count` an opening unit may have: more than this on one tile is a slip of the hand. */
+export const MAX_UNIT_COUNT = 50;
+
+/** The map's rows, north to south, each as its letters, without blank lines or the white space around each. */
+export const mapRows = (map: FixedMap): string[][] =>
+  (typeof map?.terrain === 'string' ? map.terrain : '')
     .split('\n')
     .map((row: string): string => row.trim())
-    .filter((row: string): boolean => row !== '');
+    .filter((row: string): boolean => row !== '')
+    // By code point, as the legend's letters are.
+    .map((row: string): string[] => Array.from(row));
 
 /** Whether `position` is a tile of a map of this size. A world wraps, so it would answer for any position. */
 export const onMap = (
-  { x, y }: Position,
+  position: Position,
   width: number,
   height: number
-): boolean =>
-  Number.isInteger(x) &&
-  Number.isInteger(y) &&
-  x >= 0 &&
-  x < width &&
-  y >= 0 &&
-  y < height;
+): boolean => {
+  const { x, y } = isObject(position) ? position : ({} as Position);
+
+  return (
+    Number.isInteger(x) &&
+    Number.isInteger(y) &&
+    x >= 0 &&
+    x < width &&
+    y >= 0 &&
+    y < height
+  );
+};
 
 /** The terrain the map has at `position`, or `null` off the map or for a letter the legend hasn't. */
 export const terrainAt = (
@@ -62,7 +111,7 @@ export const terrainAt = (
 
   const letter = mapRows(map)[position.y]?.[position.x];
 
-  return (letter !== undefined && map.legend[letter]) || null;
+  return (letter !== undefined && map.legend?.[letter]) || null;
 };
 
 const isLand = (TerrainType: typeof Terrain | null): boolean =>
@@ -70,18 +119,32 @@ const isLand = (TerrainType: typeof Terrain | null): boolean =>
   (TerrainType === Land ||
     Object.prototype.isPrototypeOf.call(Land.prototype, TerrainType.prototype));
 
-const at = ({ x, y }: Position): string => `${x},${y}`;
+const at = (position: Position): string =>
+  isObject(position) ? `${position.x},${position.y}` : String(position);
 
 /**
  * What is wrong with a map, one line for each problem, and none for a map that can be played: its id, its grid and
  *  size, each row's length, and a terrain for every letter.
  */
 export const checkMap = (map: FixedMap): string[] => {
+  if (!isObject(map)) {
+    return ['the scenario has no map'];
+  }
+
   const problems: string[] = [],
-    rows = mapRows(map);
+    rows = mapRows(map),
+    legend: Record<string, unknown> = isObject(map.legend) ? map.legend : {};
 
   if (typeof map.id !== 'string' || map.id === '') {
     problems.push('the map has no id');
+  }
+
+  if (typeof map.terrain !== 'string') {
+    problems.push("the map's terrain is not a string");
+  }
+
+  if (!isObject(map.legend)) {
+    problems.push('the map has no legend');
   }
 
   try {
@@ -90,16 +153,17 @@ export const checkMap = (map: FixedMap): string[] => {
     problems.push(`the map's grid: ${(error as Error).message}`);
   }
 
+  if (typeof map.terrain !== 'string') {
+    return problems;
+  }
+
   if (rows.length !== map.height) {
     problems.push(
       `the map has ${rows.length} rows of terrain, and its height is ${map.height}`
     );
   }
 
-  rows.forEach((row: string, y: number): void => {
-    // By code point, as the legend's letters are.
-    const letters = Array.from(row);
-
+  rows.forEach((letters: string[], y: number): void => {
     if (letters.length !== map.width) {
       problems.push(
         `row ${y} of the map has ${letters.length} tiles, and its width is ${map.width}`
@@ -109,9 +173,12 @@ export const checkMap = (map: FixedMap): string[] => {
 
   const unknown = new Set<string>();
 
-  rows.forEach((row: string): void =>
-    Array.from(row).forEach((letter: string): void => {
-      if (typeof map.legend[letter] !== 'function') {
+  rows.forEach((letters: string[]): void =>
+    letters.forEach((letter: string): void => {
+      if (
+        !Object.prototype.hasOwnProperty.call(legend, letter) ||
+        typeof legend[letter] !== 'function'
+      ) {
         unknown.add(letter);
       }
     })
@@ -155,26 +222,46 @@ const checkPosition = (
 };
 
 /** The city of `seat` that is its capital: the one marked, or the first listed. */
-export const capitalOf = (seat: Seat) =>
+export const capitalOf = (seat: Seat): OpeningCity | undefined =>
   (seat.cities ?? []).find((city): boolean => city.capital === true) ??
   (seat.cities ?? [])[0];
 
 /**
  * What is wrong with a scenario's description, one line for each problem, and none for one that can be played. It
- *  needs no game, so a scenario's own tests can call it:
+ *  needs no game, so a scenario's own tests can call it, and it never throws, whatever it is given:
  *
  * - the map (`checkMap`);
  * - every seat has a civilization no other seat has, and at least one leader, each a leader of that civilization;
  * - every start tile and city is on the map and on land, and every unit is on the map;
+ * - no tile is claimed by two seats, as a start, a city or where a unit stands;
  * - no two cities share a name (whatever its case) or a tile, each has a size of at least 1, and a seat marks one
  *    capital at most;
+ * - a unit's count is a whole number from 1 to `MAX_UNIT_COUNT`, and a seat's gold a whole number of 0 or more;
  * - relations are between two different seats, each pair once;
  * - the calendar moves forwards, and ends no earlier than it begins;
  * - no two classes the scenario names share a name, as saves, seats and translations all go by it.
  */
 export const checkScenario = (scenario: Scenario): string[] => {
-  const problems: string[] = [],
-    { map } = scenario,
+  if (!isObject(scenario)) {
+    return ['the scenario is not a description'];
+  }
+
+  const problems: string[] = [];
+
+  try {
+    describe(problems, scenario);
+  } catch (error) {
+    // Each shape of bad description is meant to be told above: this is for the one nobody thought of.
+    problems.push(
+      `the description can't be read: ${(error as Error)?.message ?? error}`
+    );
+  }
+
+  return problems;
+};
+
+const describe = (problems: string[], scenario: Scenario): void => {
+  const { map } = scenario,
     classes = new Map<string, unknown>(),
     // Every class the scenario names, so that two of one name are found whatever kind each is.
     note = (Class: unknown, what: string): void => {
@@ -208,18 +295,53 @@ export const checkScenario = (scenario: Scenario): string[] => {
 
   problems.push(...checkMap(map));
 
-  Object.entries(map.legend).forEach(([letter, TerrainType]): void =>
-    note(TerrainType, `the legend's terrain for '${letter}'`)
+  const mapped = isObject(map),
+    position = (what: string, where: Position, land: boolean): boolean => {
+      if (!isObject(where)) {
+        problems.push(`${what} has no position`);
+
+        return false;
+      }
+
+      if (mapped) {
+        checkPosition(problems, map, what, where, land);
+      }
+
+      return true;
+    };
+
+  Object.entries(mapped && isObject(map.legend) ? map.legend : {}).forEach(
+    ([letter, TerrainType]): void =>
+      note(TerrainType, `the legend's terrain for '${letter}'`)
   );
 
-  if (scenario.seats.length === 0) {
+  const seats = listOf<Seat>(problems, 'the seats', scenario.seats);
+
+  if (seats.length === 0) {
     problems.push('the scenario has no seats');
   }
 
   const cityNames: string[] = [],
-    cityTiles = new Set<string>();
+    cityTiles = new Set<string>(),
+    // The first seat to claim each tile, and what it has there.
+    claims = new Map<string, { seat: number; what: string }>(),
+    claim = (seat: number, what: string, where: Position): void => {
+      const claimed = claims.get(at(where));
 
-  scenario.seats.forEach((seat: Seat, index: number): void => {
+      if (claimed === undefined) {
+        claims.set(at(where), { seat, what });
+      } else if (claimed.seat !== seat) {
+        problems.push(`${what} is at ${at(where)}, where ${claimed.what} is`);
+      }
+    };
+
+  seats.forEach((seat: Seat, index: number): void => {
+    if (!isObject(seat)) {
+      problems.push(`seat ${index} is not a description`);
+
+      return;
+    }
+
     const who =
       typeof seat.civilization === 'function'
         ? nameOf(seat.civilization)
@@ -228,24 +350,37 @@ export const checkScenario = (scenario: Scenario): string[] => {
     note(seat.civilization, `the civilization of seat ${index}`);
 
     if (
-      scenario.seats.findIndex(
-        (other: Seat): boolean => other.civilization === seat.civilization
+      seats.findIndex(
+        (other: Seat): boolean =>
+          isObject(other) && other.civilization === seat.civilization
       ) !== index
     ) {
       problems.push(`${who} has more than one seat`);
     }
 
-    if (seat.leaders.length === 0) {
+    const leaders = listOf<unknown>(
+      problems,
+      `the leaders of ${who}`,
+      seat.leaders
+    );
+
+    if (leaders.length === 0) {
       problems.push(`${who} has no leader`);
     }
 
-    seat.leaders.forEach((LeaderType): void => {
+    leaders.forEach((LeaderType: unknown): void => {
       note(LeaderType, `a leader of ${who}`);
+
+      if (typeof LeaderType !== 'function') {
+        return;
+      }
 
       let leads: unknown = null;
 
       try {
-        leads = LeaderType.civilization();
+        leads = (
+          LeaderType as { civilization?: () => unknown }
+        ).civilization?.();
       } catch {
         // Says so itself, below.
       }
@@ -257,18 +392,31 @@ export const checkScenario = (scenario: Scenario): string[] => {
       }
     });
 
-    checkPosition(problems, map, `the start of ${who}`, seat.start, true);
+    if (position(`the start of ${who}`, seat.start, true)) {
+      claim(index, `the start of ${who}`, seat.start);
+    }
 
-    const cities = seat.cities ?? [];
+    const cities = listOf<OpeningCity>(
+      problems,
+      `the cities of ${who}`,
+      seat.cities
+    ).filter((city: OpeningCity, nth: number): boolean => {
+      if (!isObject(city)) {
+        problems.push(`city ${nth} of ${who} is not a description`);
+      }
+
+      return isObject(city);
+    });
 
     if (cities.filter((city): boolean => city.capital === true).length > 1) {
       problems.push(`${who} has more than one capital`);
     }
 
-    cities.forEach((city): void => {
-      const what = `${who}'s city '${city.name}'`;
+    cities.forEach((city: OpeningCity): void => {
+      const named = typeof city.name === 'string' && city.name.trim() !== '',
+        what = named ? `${who}'s city '${city.name}'` : `a city of ${who}`;
 
-      if (typeof city.name !== 'string' || city.name.trim() === '') {
+      if (!named) {
         problems.push(`a city of ${who} at ${at(city.at)} has no name`);
       } else if (
         cityNames.some((name: string): boolean => sameName(name, city.name))
@@ -278,13 +426,16 @@ export const checkScenario = (scenario: Scenario): string[] => {
         cityNames.push(city.name);
       }
 
-      checkPosition(problems, map, what, city.at, true);
+      if (position(what, city.at, true)) {
+        // Two cities on a tile are said as that, whoever's they are.
+        if (cityTiles.has(at(city.at))) {
+          problems.push(`more than one city is at ${at(city.at)}`);
+        } else {
+          claim(index, what, city.at);
+        }
 
-      if (cityTiles.has(at(city.at))) {
-        problems.push(`more than one city is at ${at(city.at)}`);
+        cityTiles.add(at(city.at));
       }
-
-      cityTiles.add(at(city.at));
 
       if (
         city.size !== undefined &&
@@ -293,34 +444,55 @@ export const checkScenario = (scenario: Scenario): string[] => {
         problems.push(`${what} has a size of ${city.size}`);
       }
 
-      (city.improvements ?? []).forEach((Improvement): void =>
+      listOf<unknown>(
+        problems,
+        `the improvements of ${what}`,
+        city.improvements
+      ).forEach((Improvement: unknown): void =>
         note(Improvement, `an improvement of ${what}`)
       );
     });
 
-    (seat.units ?? []).forEach((unit): void => {
-      const what = `a ${nameOf(unit.type)} of ${who}`;
+    listOf<OpeningUnit>(problems, `the units of ${who}`, seat.units).forEach(
+      (unit: OpeningUnit, nth: number): void => {
+        if (!isObject(unit)) {
+          problems.push(`unit ${nth} of ${who} is not a description`);
 
-      note(unit.type, `the type of a unit of ${who}`);
-      checkPosition(problems, map, what, unit.at, false);
+          return;
+        }
 
-      if (
-        unit.count !== undefined &&
-        (!Number.isInteger(unit.count) || unit.count < 1)
-      ) {
-        problems.push(`${what} has a count of ${unit.count}`);
+        const what = `a ${nameOf(unit.type)} of ${who}`;
+
+        note(unit.type, `the type of a unit of ${who}`);
+
+        if (position(what, unit.at, false)) {
+          claim(index, what, unit.at);
+        }
+
+        if (
+          unit.count !== undefined &&
+          (!Number.isInteger(unit.count) ||
+            unit.count < 1 ||
+            unit.count > MAX_UNIT_COUNT)
+        ) {
+          problems.push(
+            `${what} has a count of ${unit.count}, which is not a whole number from 1 to ${MAX_UNIT_COUNT}`
+          );
+        }
       }
-    });
+    );
 
-    (seat.advances ?? []).forEach((AdvanceType): void =>
-      note(AdvanceType, `an advance of ${who}`)
+    listOf<unknown>(problems, `the advances of ${who}`, seat.advances).forEach(
+      (AdvanceType: unknown): void => note(AdvanceType, `an advance of ${who}`)
     );
 
     if (
       seat.gold !== undefined &&
-      (!Number.isFinite(seat.gold) || seat.gold < 0)
+      (!Number.isInteger(seat.gold) || seat.gold < 0)
     ) {
-      problems.push(`${who} has ${seat.gold} gold`);
+      problems.push(
+        `${who} has ${seat.gold} gold, which is not a whole number of 0 or more`
+      );
     }
 
     if (seat.government !== undefined) {
@@ -330,36 +502,61 @@ export const checkScenario = (scenario: Scenario): string[] => {
 
   const pairs = new Set<string>();
 
-  (scenario.relations ?? []).forEach(({ between: [one, other] }): void => {
-    const names = [one, other].map(nameOf),
-      what = `the relation between ${names[0]} and ${names[1]}`;
+  listOf<Relation>(problems, 'the relations', scenario.relations).forEach(
+    (relation: Relation, index: number): void => {
+      const between = isObject(relation) ? relation.between : undefined;
 
-    [one, other].forEach((CivilizationType): void => {
-      if (
-        !scenario.seats.some(
-          (seat: Seat): boolean => seat.civilization === CivilizationType
-        )
-      ) {
-        problems.push(
-          `${what} names ${nameOf(CivilizationType)}, which has no seat`
-        );
+      if (!Array.isArray(between) || between.length !== 2) {
+        problems.push(`relation ${index} is not between two seats`);
+
+        return;
       }
-    });
 
-    if (one === other) {
-      problems.push(`${what} is between a seat and itself`);
+      const [one, other] = between,
+        names = [one, other].map(nameOf),
+        what = `the relation between ${names[0]} and ${names[1]}`;
+
+      [one, other].forEach((CivilizationType): void => {
+        if (
+          !seats.some(
+            (seat: Seat): boolean =>
+              isObject(seat) && seat.civilization === CivilizationType
+          )
+        ) {
+          problems.push(
+            `${what} names ${nameOf(CivilizationType)}, which has no seat`
+          );
+        }
+      });
+
+      if (one === other) {
+        problems.push(`${what} is between a seat and itself`);
+      }
+
+      if (
+        relation.treaty !== undefined &&
+        !TREATIES.includes(relation.treaty)
+      ) {
+        problems.push(`${what} has the treaty '${relation.treaty}'`);
+      }
+
+      const pair = [...names].sort().join(' and ');
+
+      if (pairs.has(pair)) {
+        problems.push(`${what} is given more than once`);
+      }
+
+      pairs.add(pair);
     }
-
-    const pair = [...names].sort().join(' and ');
-
-    if (pairs.has(pair)) {
-      problems.push(`${what} is given more than once`);
-    }
-
-    pairs.add(pair);
-  });
+  );
 
   if (scenario.calendar !== undefined) {
+    if (!isObject(scenario.calendar)) {
+      problems.push('the calendar is not a description');
+
+      return;
+    }
+
     const { firstYear, yearsPerTurn, lastYear } = scenario.calendar;
 
     if (!Number.isFinite(firstYear)) {
@@ -376,8 +573,6 @@ export const checkScenario = (scenario: Scenario): string[] => {
       );
     }
   }
-
-  return problems;
 };
 
 /** Throws a `ScenarioError` that lists everything `checkScenario` finds, if it finds anything. */
@@ -385,7 +580,7 @@ export const assertScenario = (scenario: Scenario): void => {
   const problems = checkScenario(scenario);
 
   if (problems.length > 0) {
-    throw new ScenarioError(scenario.id, problems);
+    throw new ScenarioError(String(scenario?.id), problems);
   }
 };
 

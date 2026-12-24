@@ -1,5 +1,6 @@
 import Game from '@civ-clone/core-game/Game';
 import { SaveableClass } from '@civ-clone/core-data-object/ClassRegistry';
+import { typeNameOf } from '@civ-clone/core-data-object/DataObject';
 
 /** What content is taken out of: one of a game's registries of classes (`advances`, `availableCityBuildItems`…). */
 export interface ContentRegistry<T> {
@@ -19,7 +20,8 @@ export const keepLoadable = (game: Game, ...Classes: unknown[]): void =>
 
 /**
  * Takes `Classes` out of one of `game`'s registries, and keeps them known to its saves (`keepLoadable`). Returns those
- *  taken out.
+ *  taken out: a class that wasn't in the registry is left alone. If one can't be kept, for having the name of another
+ *  class the game knows, it throws with nothing changed.
  *
  * Taking a class out stops it being offered: an advance to research, something for a city to build, a civilization to
  *  play. It doesn't stop it entering play another way. A goody hut or the barbarians can still make a unit no city can
@@ -31,12 +33,40 @@ export const removeContent = <T>(
   registry: ContentRegistry<T>,
   Classes: T[]
 ): T[] => {
-  // Before anything is taken out: a class of a name another has is refused here, with nothing changed.
-  keepLoadable(game, ...Classes);
+  // Only what is there to take out, each once.
+  const registered = registry.entries(),
+    taken = Classes.filter(
+      (Class: T, index: number): boolean =>
+        registered.includes(Class) && Classes.indexOf(Class) === index
+    ),
+    names = new Map<string, T>();
 
-  registry.unregister(...Classes);
+  // Every class is looked at before anything is changed: `ClassRegistry#register` refuses a class named as another
+  //  is, and would by then have kept those before it.
+  taken.forEach((Class: T): void => {
+    const name = typeNameOf(Class as unknown as SaveableClass),
+      known = game.classes.get(name) ?? names.get(name);
 
-  return Classes;
+    if (name.length <= 1) {
+      throw new TypeError(
+        `A class with no name of its own can't be kept loadable: a save names each thing by its class.`
+      );
+    }
+
+    if (known !== undefined && known !== null && known !== Class) {
+      throw new TypeError(
+        `Two classes are named '${name}', so a save couldn't tell them apart: nothing was taken out.`
+      );
+    }
+
+    names.set(name, Class);
+  });
+
+  keepLoadable(game, ...taken);
+
+  registry.unregister(...taken);
+
+  return taken;
 };
 
 /**

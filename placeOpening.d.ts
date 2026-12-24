@@ -31,7 +31,8 @@ export interface Opening {
 }
 /**
  * What stops a scenario's opening being placed in this game, one line for each problem, and none if it can be. Nothing
- *  is changed. Beyond the description's own problems (`checkScenario`):
+ *  is changed, and nothing is thrown. A description with problems of its own (`checkScenario`) is told as those alone,
+ *  as nothing more can be said of one that can't be read. Otherwise:
  *
  * - the world was made from the scenario's map;
  * - every seat has one of `players`, by its civilization;
@@ -48,15 +49,17 @@ export declare const checkOpening: (
   glue?: ScenarioGlue
 ) => string[];
 /**
- * Puts a scenario's opening position in place: each seat's government, cities (the capital first, then each with its
- *  improvements and size), units, advances and gold, in the seats' order, and then who has met whom and on what terms.
+ * Puts a scenario's opening position in place: each seat's government, advances, cities (the capital first, then
+ *  each with its improvements and size), units and gold, in the seats' order, and then who has met whom and on what
+ *  terms.
  *
  * Call it once, from the rule set's glue, when every player is seated and before the first turn: in Civilization,
  *  from a `Seated` rule of civ1-player. `players` are those seated.
  *
  * Everything is checked first (`checkOpening`), and a `ScenarioError` listing every problem is thrown before anything
- *  is changed. Past that point a throw from the rule set's own rules leaves a position part placed, as there is no
- *  taking a city back: the caller decides what becomes of the game.
+ *  is changed (its `changed` is `false`). Past that point there is no taking a city back: a `ScenarioError` whose
+ *  `changed` is `true`, or a throw from the rule set's own rules, leaves a position part placed, and the caller decides
+ *  what becomes of the game.
  *
  * The units and the start a rule set gives every player are not its concern: the glue switches those rules off, or
  *  the scenario allows for what they give.

@@ -1,5 +1,11 @@
 export * from './Scenario';
-export * from './checks';
+export {
+  MAX_UNIT_COUNT,
+  ScenarioError,
+  assertScenario,
+  checkMap,
+  checkScenario,
+} from './checks';
 export * from './content';
 export * from './fixedMap';
 export * from './placeOpening';

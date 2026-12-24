@@ -14,7 +14,8 @@ export interface ContentRegistry<T> {
 export declare const keepLoadable: (game: Game, ...Classes: unknown[]) => void;
 /**
  * Takes `Classes` out of one of `game`'s registries, and keeps them known to its saves (`keepLoadable`). Returns those
- *  taken out.
+ *  taken out: a class that wasn't in the registry is left alone. If one can't be kept, for having the name of another
+ *  class the game knows, it throws with nothing changed.
  *
  * Taking a class out stops it being offered: an advance to research, something for a city to build, a civilization to
  *  play. It doesn't stop it entering play another way. A goody hut or the barbarians can still make a unit no city can

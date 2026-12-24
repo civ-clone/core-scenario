@@ -21,9 +21,9 @@ that tie it to the rule set it is played on. The design is tracked in
 | `checkOpening(scenario, game, world, players, glue)` | What stops an opening being placed in this game, changing nothing |
 | `ScenarioGlue` | The functions a rule set's glue supplies to `placeOpening` |
 | `checkScenario(scenario)`, `assertScenario(scenario)`, `checkMap(map)` | What is wrong with a description, with no game needed: for a scenario's own tests |
-| `ScenarioError` | Thrown with every problem found, in `problems` |
+| `ScenarioError` | Thrown with every problem found, in `problems`. Its `changed` says whether the game was touched |
+| `MAX_UNIT_COUNT` | The largest `count` an opening unit may have: 50 |
 | `removeContent(game, registry, Classes)`, `keepOnlyContent(game, registry, Kept)`, `keepLoadable(game, ...Classes)` | Take content out of a game, and keep it loadable from a save |
-| `mapRows`, `terrainAt`, `onMap`, `capitalOf`, `sameName` | Small helpers the checks use |
 
 ## The description
 
@@ -91,8 +91,14 @@ export const threeKingdoms: Scenario = {
 - **The capital** is the city marked `capital`, or the first listed. It is founded first, so a rule set that gives a
   player's first city its palace gives it to that one. An improvement the rule set has already given a city isn't
   given again, so listing the palace is harmless.
-- **Units** are supported by no city, as a rule set's starting units are.
-- **Advances** are added as starting advances, not discoveries.
+- **City names.** Each city's name is taken out of every civilization's pool of names. The names its civilization
+  keeps for a capital are taken out with its capital too, whatever the scenario calls it: a city-founding unit asks
+  for a capital's name every time, so one left behind would name the next city founded.
+- **Units** are supported by no city, as a rule set's starting units are. A `count` is from 1 to 50.
+- **Advances** are added as starting advances, not discoveries. They and the government are given before the seat's
+  cities and units are made.
+- **Gold** is a whole number.
+- **No tile is shared by two seats**, as a start, a city or where a unit stands. A seat's own may share one.
 - **`relations`, `calendar`** and everything about a seat past `start` may be left out.
 
 ## Using it
@@ -126,8 +132,9 @@ placeOpening(threeKingdoms, game, world, players, glue);
 
 It checks everything first: the description, that the world came from the scenario's map, that every seat has a
 player, that every city's tile is land and free, and that the glue has each function needed. If anything is wrong it
-throws a `ScenarioError` listing every problem, **before changing anything**. Past that point, a throw from the rule
-set's own rules leaves the position part placed.
+throws a `ScenarioError` listing every problem, **before changing anything**: its `changed` is `false`. A description
+with problems of its own is told as those alone. Past that point nothing can be taken back: a `ScenarioError` whose
+`changed` is `true`, or a throw from the rule set's own rules, leaves the position part placed.
 
 ## What the glue must supply
 
@@ -142,7 +149,7 @@ The glue is a small package per scenario and rule set. It does what needs the ru
    | `makeContact(player, other)` | Any relation | base-diplomacy-interaction-contact's `makeContact` |
    | `makeTreaty(treaty, player, other)` | A relation with a treaty | base-diplomacy's `declareWar`, `makePeace`, `makeCeasefire`, `makeAlliance` |
    | `setGold(player, gold)` | A seat with `gold` | The player's treasury of base-city-yield-gold's `Gold` |
-   | `foundCity(player, tile, name)` | Never: optional | A rule set whose founding is more than making a `City` |
+   | `foundCity(player, tile, name)` | Never: optional | A rule set whose founding is more than making a `City`. If it returns nothing, the city on the tile is taken as the one it founded |
 
 3. **Switch off what the rule set does for a random start** and the scenario doesn't want: the units every player is
    given, and any balancing of starts.
