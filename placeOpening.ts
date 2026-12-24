@@ -82,21 +82,37 @@ export const checkOpening = (
 
   const { map } = scenario,
     wrap = wrapOf(map),
-    fits =
+    sized =
       world.generatorId() === map.id &&
       world.width() === map.width &&
-      world.height() === map.height &&
-      // A world that goes round where the map has an edge, or the other way about, is another world.
-      world.wrapsX() === wrap.x &&
-      world.wrapsY() === wrap.y;
+      world.height() === map.height,
+    // A world that goes round where the map has an edge, or the other way about, is another world.
+    fits = sized && world.wrapsX() === wrap.x && world.wrapsY() === wrap.y;
 
-  if (!fits) {
+  if (!sized) {
     problems.push(
       `the world is ${world.width()}x${world.height()} from '${world.generatorId()}', not the scenario's map, ${
         map.width
       }x${map.height} from '${map.id}'`
     );
   }
+
+  (
+    [
+      [world.wrapsX(), wrap.x, 'east to west', 'a west and an east edge'],
+      [world.wrapsY(), wrap.y, 'north to south', 'a north and a south edge'],
+    ] as [boolean, boolean, string, string][]
+  ).forEach(([worldWraps, mapWraps, round, edges]): void => {
+    if (worldWraps === mapWraps) {
+      return;
+    }
+
+    problems.push(
+      worldWraps
+        ? `the world goes round ${round}, and the scenario's map has ${edges}`
+        : `the world has ${edges}, and the scenario's map goes round ${round}`
+    );
+  });
 
   const land = (what: string, position: Position): void => {
     // Off the map is told by `checkScenario`, and a world that isn't the map's has other tiles.
@@ -207,7 +223,8 @@ export const checkOpening = (
  *  terms.
  *
  * A seat's player is shown the land of each of its cities as it is founded: the tiles next to it first, and then all
- *  the city's own. Without that a rule set that puts citizens to work only on land their player has seen, as
+ *  the city's own. It is shown once, as it is then, and not watched: another seat's city on that land has been seen,
+ *  and the two have not met for it. Without that a rule set that puts citizens to work only on land their player has seen, as
  *  Civilization does, leaves them idle, and a city placed above size 1 starves in its first turn.
  *
  * Call it once, from the rule set's glue, when every player is seated and before the first turn: in Civilization,
@@ -245,6 +262,10 @@ export const placeOpening = (
     //  none of its player's units has ever stood. A rule set that keeps no such view has none to add to.
     see = (player: Player, tiles: Tile[]): void => {
       const [playerWorld] = game.playerWorlds.getBy('player', player);
+
+      // As a unit's sight reveals a tile (base-player's `revealTile`): what it yields to this player is worked out
+      //  afresh, and not kept from before they could see it.
+      tiles.forEach((tile: Tile): void => tile.clearYieldCache(player));
 
       playerWorld?.register(...tiles);
     },
@@ -409,7 +430,8 @@ export const placeOpening = (
 export const REFUSED_REASON = 'scenario-refused';
 
 /**
- * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, when `placeOpening` throws a `ScenarioError`.
+ * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, whatever `placeOpening` threw, and whether
+ *  or not anything was placed.
  *
  * A glue that switches off the units a rule set gives every player has, by then, a game in which nobody has anything,
  *  and a rule set may start its turns all the same. Ended, the game says why it can't be played, through the rule

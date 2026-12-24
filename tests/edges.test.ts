@@ -319,9 +319,62 @@ describe('a map with edges', (): void => {
       ).build();
 
     expect(round.wrapsX()).true;
-    expect(checkOpening(described, game, round, players)).length(1);
+    // The same size from the same map, so that is not what is said.
+    expect(checkOpening(described, game, round, players)).eql([
+      "the world goes round east to west, and the scenario's map has a west and an east edge",
+      "the world goes round north to south, and the scenario's map has a north and a south edge",
+    ]);
     expect(() => placeOpening(described, game, round, players))
-      .throw(ScenarioError, /not the scenario's map/)
+      .throw(ScenarioError, /the world goes round east to west/)
       .with.property('changed', false);
+  });
+
+  it('is not the world of the same map with edges, and says which way', async (): Promise<void> => {
+    const described = edged('square', { y: false }),
+      { game, players, world } = await setUp(described),
+      round: Scenario = {
+        ...described,
+        map: { ...described.map, wrap: { x: false } },
+      };
+
+    expect([world.wrapsX(), world.wrapsY()]).eql([true, false]);
+    expect(checkOpening(described, game, world, players)).eql([]);
+    expect(checkOpening(round, game, world, players)).eql([
+      "the world goes round east to west, and the scenario's map has a west and an east edge",
+      "the world has a north and a south edge, and the scenario's map goes round north to south",
+    ]);
+  });
+
+  it('says a world of another size as that, and its edges as well', async (): Promise<void> => {
+    const described = edged('square'),
+      { game, players, world } = await setUp(described),
+      wider: Scenario = {
+        ...described,
+        map: {
+          ...described.map,
+          width: 6,
+          terrain: described.map.terrain
+            .replace(/MMMMM/g, 'MMMMMM')
+            .replace('MM.MM', 'MM.MMM'),
+          wrap: { x: true, y: false },
+        },
+      };
+
+    expect(checkOpening(wider, game, world, players)).eql([
+      "the world is 5x5 from 'edged-map', not the scenario's map, 6x5 from 'edged-map'",
+      "the world has a west and an east edge, and the scenario's map goes round east to west",
+    ]);
+  });
+
+  it('says its own edges in its options, and not the setup’s', (): void => {
+    const edges = new (fixedMap(edged('square').map))(40, 60, {
+        wrapX: true,
+        wrapY: true,
+        seed: 7,
+      }),
+      round = new (fixedMap(scenario().map))(40, 60, { wrapX: false });
+
+    expect(edges.options()).include({ wrapX: false, wrapY: false, seed: 7 });
+    expect(round.options()).include({ wrapX: true, wrapY: true });
   });
 });

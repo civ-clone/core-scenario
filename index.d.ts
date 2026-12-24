@@ -1,5 +1,6 @@
 export * from './Scenario';
 export {
+  MAX_CITY_SIZE,
   MAX_UNIT_COUNT,
   ScenarioError,
   assertScenario,

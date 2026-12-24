@@ -1,4 +1,4 @@
-import { ScenarioError, checkMap, mapRows, wrapOf } from './checks';
+import { ScenarioError, checkMap, mapRows, said, wrapOf } from './checks';
 import { FixedMap } from './Scenario';
 import Generator from '@civ-clone/core-world-generator/Generator';
 import Terrain from '@civ-clone/core-terrain/Terrain';
@@ -17,7 +17,7 @@ export const fixedMap = (map: FixedMap): typeof Generator => {
   const problems = checkMap(map);
 
   if (problems.length > 0) {
-    throw new ScenarioError(String(map?.id), problems);
+    throw new ScenarioError(said(map?.id), problems, false, 'map');
   }
 
   const letters = mapRows(map).reduce(
@@ -31,11 +31,14 @@ export const fixedMap = (map: FixedMap): typeof Generator => {
       width?: number,
       options: { [key: string]: any } = {}
     ) {
-      // A topology made for the size that was asked for wouldn't fit: the generator makes its own from the id.
+      // A topology made for the size that was asked for wouldn't fit: the generator makes its own from the id. The
+      //  edges are the map's too, so its options say those, and not what the setup asked for.
       super(map.height, map.width, {
         ...options,
         topology: undefined,
         topologyId: map.topologyId,
+        wrapX: wrapOf(map).x,
+        wrapY: wrapOf(map).y,
       });
     }
 
@@ -43,7 +46,7 @@ export const fixedMap = (map: FixedMap): typeof Generator => {
       return map.id;
     }
 
-    // The map's own edges, whatever the setup's `wrapX` and `wrapY` options ask for.
+    // The map's own edges, whatever the options say: a subclass that changes them changes nothing.
     wrap(): { x: boolean; y: boolean } {
       return wrapOf(map);
     }

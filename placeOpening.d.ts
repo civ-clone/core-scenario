@@ -54,7 +54,8 @@ export declare const checkOpening: (
  *  terms.
  *
  * A seat's player is shown the land of each of its cities as it is founded: the tiles next to it first, and then all
- *  the city's own. Without that a rule set that puts citizens to work only on land their player has seen, as
+ *  the city's own. It is shown once, as it is then, and not watched: another seat's city on that land has been seen,
+ *  and the two have not met for it. Without that a rule set that puts citizens to work only on land their player has seen, as
  *  Civilization does, leaves them idle, and a city placed above size 1 starves in its first turn.
  *
  * Call it once, from the rule set's glue, when every player is seated and before the first turn: in Civilization,
@@ -78,7 +79,8 @@ export declare const placeOpening: (
 /** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
 export declare const REFUSED_REASON = 'scenario-refused';
 /**
- * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, when `placeOpening` throws a `ScenarioError`.
+ * Ends `game` with no winner, for `REFUSED_REASON`: for the glue's catch, whatever `placeOpening` threw, and whether
+ *  or not anything was placed.
  *
  * A glue that switches off the units a rule set gives every player has, by then, a game in which nobody has anything,
  *  and a rule set may start its turns all the same. Ended, the game says why it can't be played, through the rule

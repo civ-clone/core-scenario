@@ -130,8 +130,10 @@ export const seatOf = (
     return undefined;
   }
 
-  return scenario.seats.find(
-    (seat: Seat): boolean => civilization.sourceClass() === seat.civilization
+  // A list with a gap in it has `undefined` where a seat would be: `checkScenario` says so, and this finds none there.
+  return (Array.isArray(scenario?.seats) ? scenario.seats : []).find(
+    (seat: Seat | undefined): boolean =>
+      civilization.sourceClass() === seat?.civilization
   );
 };
 

@@ -125,7 +125,7 @@ describe('checkScenario', (): void => {
       ['Wei has more than one capital']
     );
     expect(problemsWith((bad) => (bad.seats[0].cities![0].size = 0))).eql([
-      "Wei's city 'Xuchang' has a size of 0",
+      "Wei's city 'Xuchang' has a size of 0, which is not a whole number from 1 to 50",
     ]);
   });
 

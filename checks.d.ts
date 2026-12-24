@@ -9,13 +9,22 @@ import Terrain from '@civ-clone/core-terrain/Terrain';
 export declare class ScenarioError extends Error {
   readonly problems: string[];
   readonly changed: boolean;
-  constructor(id: string, problems: string[], changed?: boolean);
+  constructor(
+    id: string,
+    problems: string[],
+    changed?: boolean,
+    what?: 'scenario' | 'map'
+  );
 }
 export declare const sameName: (a: string, b: string) => boolean;
 /** A class's name as a save has it, or a word for anything that isn't a class: never throws. */
 export declare const nameOf: (Class: unknown) => string;
+/** `value` as words for a problem: never throws, as `String` does for an object with no way to be a string. */
+export declare const said: (value: unknown) => string;
 /** The largest `count` an opening unit may have: more than this on one tile is a slip of the hand. */
 export declare const MAX_UNIT_COUNT = 50;
+/** The largest `size` an opening city may have: `placeOpening` grows a city one citizen at a time. */
+export declare const MAX_CITY_SIZE = 50;
 /** The map's rows, north to south, each as its letters, without blank lines or the white space around each. */
 export declare const mapRows: (map: FixedMap) => string[][];
 /** Which ways a map goes round: both, but for an axis its `wrap` says `false` for. */
@@ -23,7 +32,10 @@ export declare const wrapOf: (map: FixedMap) => {
   x: boolean;
   y: boolean;
 };
-/** Whether `position` is a tile of a map of this size. A world wraps, so it would answer for any position. */
+/**
+ * Whether `position` is a tile of a map of this size. A world that goes round answers for any position, so this asks
+ *  the map's own size.
+ */
 export declare const onMap: (
   position: Position,
   width: number,
@@ -49,11 +61,13 @@ export declare const capitalOf: (seat: Seat) => OpeningCity | undefined;
  * - every seat has a civilization no other seat has, and at least one leader, each a leader of that civilization;
  * - every start tile and city is on the map and on land, and every unit is on the map;
  * - no tile is claimed by two seats, as a start, a city or where a unit stands;
- * - no two cities share a name (whatever its case) or a tile, each has a size of at least 1, and a seat marks one
- *    capital at most;
+ * - no two cities share a name (whatever its case) or a tile, each has a size from 1 to `MAX_CITY_SIZE`, and a seat
+ *    marks one capital at most, with `true` or `false`;
+ * - a seat's `choosable` is `true` or `false`;
  * - a unit's count is a whole number from 1 to `MAX_UNIT_COUNT`, and a seat's gold a whole number of 0 or more;
  * - relations are between two different seats, each pair once;
- * - the calendar moves forwards, and ends no earlier than it begins;
+ * - the calendar moves forwards, and ends, if it has a last year, in a year that is a number no earlier than its
+ *    first;
  * - no two classes the scenario names share a name, as saves, seats and translations all go by it.
  */
 export declare const checkScenario: (scenario: Scenario) => string[];

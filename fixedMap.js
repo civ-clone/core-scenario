@@ -16,22 +16,25 @@ const Generator_1 = require("@civ-clone/core-world-generator/Generator");
 const fixedMap = (map) => {
     const problems = (0, checks_1.checkMap)(map);
     if (problems.length > 0) {
-        throw new checks_1.ScenarioError(String(map === null || map === void 0 ? void 0 : map.id), problems);
+        throw new checks_1.ScenarioError((0, checks_1.said)(map === null || map === void 0 ? void 0 : map.id), problems, false, 'map');
     }
     const letters = (0, checks_1.mapRows)(map).reduce((all, row) => all.concat(row), []);
     return class FixedMapGenerator extends Generator_1.default {
         constructor(height, width, options = {}) {
-            // A topology made for the size that was asked for wouldn't fit: the generator makes its own from the id.
+            // A topology made for the size that was asked for wouldn't fit: the generator makes its own from the id. The
+            //  edges are the map's too, so its options say those, and not what the setup asked for.
             super(map.height, map.width, {
                 ...options,
                 topology: undefined,
                 topologyId: map.topologyId,
+                wrapX: (0, checks_1.wrapOf)(map).x,
+                wrapY: (0, checks_1.wrapOf)(map).y,
             });
         }
         id() {
             return map.id;
         }
-        // The map's own edges, whatever the setup's `wrapX` and `wrapY` options ask for.
+        // The map's own edges, whatever the options say: a subclass that changes them changes nothing.
         wrap() {
             return (0, checks_1.wrapOf)(map);
         }

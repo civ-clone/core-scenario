@@ -14,9 +14,10 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.checkScenario = exports.checkMap = exports.assertScenario = exports.ScenarioError = exports.MAX_UNIT_COUNT = void 0;
+exports.checkScenario = exports.checkMap = exports.assertScenario = exports.ScenarioError = exports.MAX_UNIT_COUNT = exports.MAX_CITY_SIZE = void 0;
 __exportStar(require("./Scenario"), exports);
 var checks_1 = require("./checks");
+Object.defineProperty(exports, "MAX_CITY_SIZE", { enumerable: true, get: function () { return checks_1.MAX_CITY_SIZE; } });
 Object.defineProperty(exports, "MAX_UNIT_COUNT", { enumerable: true, get: function () { return checks_1.MAX_UNIT_COUNT; } });
 Object.defineProperty(exports, "ScenarioError", { enumerable: true, get: function () { return checks_1.ScenarioError; } });
 Object.defineProperty(exports, "assertScenario", { enumerable: true, get: function () { return checks_1.assertScenario; } });

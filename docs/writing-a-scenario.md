@@ -44,6 +44,15 @@ every rule of your own, so that anything can switch it off.
   (`civ1-world/Rules/Engine/start.ts`).
 - The map's `id` is what `World#generatorId()` records, and a save keeps it: don't change it once saves exist.
 
+## The scenario's own rule set
+
+- **A scenario declares a rule set of its own** in its `package.json`, as `civ-clone.set`
+  (civ-clone/web-renderer#2352): its id, the set it extends and its plugins. Saves record that id.
+- **A set loads what its plugins depend on**, through `dependencies` and `peerDependencies`, however indirectly. That
+  is how `@civ-clone/core-scenario` is loaded: the scenario's plugin depends on it.
+- **Listing a dependency in `civ-clone.importsOnly` stops that walk** from the package that lists it. Don't list
+  core-scenario there, or it is in no set and web-renderer's build refuses it.
+
 ## Seats and start tiles
 
 - `scenarioRules` makes a `High` `PickStartTile` rule for players whose civilization has a seat. Anyone else, such as
@@ -71,10 +80,37 @@ tile (`PickStartTile`) and its first units (`Spawn` rules). Only then is everyon
   `placeOpening` checks everything before it changes anything, so what it refuses leaves nothing half placed.
 - **A refused opening must end the game.** The glue has by then switched off Civilization's first Settlers (below),
   as the plugin loaded and before anyone was seated, so nobody has a city or a unit. Left alone the game starts and
-  its turns go by, year after year, with every seat holding nothing: this was seen, caught or not. So catch the
-  `ScenarioError` in the effect, say its `problems`, and call `endRefused(game)`. The game is then over before its
-  first turn, for the reason `scenario-refused` and with no winner. With computer players alone, one turn then
-  started and none after it: also seen.
+  its turns go by, year after year, with every seat holding nothing: this was seen, caught or not. So catch whatever
+  is thrown in the effect, call `endRefused(game)`, and only then throw on what isn't a `ScenarioError`:
+
+  ```ts
+  import { ScenarioError, endRefused, placeOpening } from '@civ-clone/core-scenario';
+  
+  try {
+    placeOpening(threeKingdoms, game, world, players, glue);
+  } catch (error) {
+    // Whatever was thrown, and whether or not anything was placed (`error.changed`): the game can't be played.
+    endRefused(game);
+  
+    if (!(error instanceof ScenarioError)) {
+      throw error;
+    }
+  
+    // Say `error.problems` wherever the host shows what went wrong.
+  }
+  ```
+
+  - **For anything thrown, not a `ScenarioError` alone.** The hook is run in a `try`/`finally` inside a promise's
+    `then`, so what is thrown on is an unhandled rejection, and `game:start` is still sent, for a game part placed.
+  - **For `changed: true` as well.** A position part placed is no more a game than one not placed.
+  - The game is then over for the reason `scenario-refused`, with no winner, in turn 0. What its turns do after
+    that is the rule set's, and isn't covered by this package's tests.
+- **What the host must add for a refused game**, none of it tried with a person playing:
+  - strings for `GameOver.scenario-refused.title` and `GameOver.scenario-refused.body`, as web-renderer names an
+    ending by its reason;
+  - a decision about the hall of fame: a refused game has a score, as any ended game has, and may be offered a place;
+  - a decision about "keep playing", which may be offered as after any ending;
+  - allowance for the order of events: `game:over` is sent before `game:start`.
 - **Check what can be checked sooner.** A description's own faults are found as the plugin loads, by
   `scenarioRules` or `assertScenario`, which throw there. `checkOpening` needs the world and the players, who exist
   only at the hook, so a seat nobody was given, or a world from another map, is found no sooner than that.
@@ -118,6 +154,12 @@ an Entertainer, who grows no food. Only a unit reveals land there (`civ1-player:
 opening's city is founded where none of its player's units has stood. So `placeOpening` shows the player the tiles
 next to a city before founding it, and all the city's own before it grows. Before it did, a capital placed at size 3
 worked its own tile alone and was at size 2 a turn later. The player therefore starts with that land on its map.
+
+It is shown once, as a unit's sight shows a tile (what each tile yields to that player is worked out afresh), and it
+isn't watched afterwards: what changes there is seen when a unit or a city of the player's sees it. Another seat's
+city on that land is a sighting, not contact. Two seats have met only if a relation says so.
+
+A city's `size` is at most 50 (`MAX_CITY_SIZE`): it is grown a citizen at a time.
 
 Not in `placeOpening`: showing a player part of the map from the start, which the glue can do with
 `game.playerWorlds.getByPlayer(player).register(...tiles)`. Not possible by any means found: painting borders, which

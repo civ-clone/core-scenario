@@ -14,7 +14,8 @@ const seatOf = (scenario, player) => {
     catch (_a) {
         return undefined;
     }
-    return scenario.seats.find((seat) => civilization.sourceClass() === seat.civilization);
+    // A list with a gap in it has `undefined` where a seat would be: `checkScenario` says so, and this finds none there.
+    return (Array.isArray(scenario === null || scenario === void 0 ? void 0 : scenario.seats) ? scenario.seats : []).find((seat) => civilization.sourceClass() === (seat === null || seat === void 0 ? void 0 : seat.civilization));
 };
 exports.seatOf = seatOf;
 //# sourceMappingURL=Scenario.js.map

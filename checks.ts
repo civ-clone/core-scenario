@@ -23,9 +23,14 @@ export class ScenarioError extends Error {
   readonly problems: string[];
   readonly changed: boolean;
 
-  constructor(id: string, problems: string[], changed: boolean = false) {
+  constructor(
+    id: string,
+    problems: string[],
+    changed: boolean = false,
+    what: 'scenario' | 'map' = 'scenario'
+  ) {
     super(
-      `The scenario '${id}' ${
+      `The ${what} '${id}' ${
         changed ? 'was only part placed' : "can't be used"
       }:\n${problems
         .map((problem: string): string => `- ${problem}`)
@@ -53,6 +58,15 @@ export const nameOf = (Class: unknown): string =>
 const isObject = (value: unknown): value is Record<string, any> =>
   typeof value === 'object' && value !== null;
 
+/** `value` as words for a problem: never throws, as `String` does for an object with no way to be a string. */
+export const said = (value: unknown): string => {
+  try {
+    return String(value);
+  } catch {
+    return `a value that can't be read (${typeof value})`;
+  }
+};
+
 // A list a description may leave out. Anything else that isn't a list is said once, and read as none.
 const listOf = <T>(problems: string[], what: string, value: unknown): T[] => {
   if (value === undefined) {
@@ -65,13 +79,17 @@ const listOf = <T>(problems: string[], what: string, value: unknown): T[] => {
     return [];
   }
 
-  return value;
+  // A gap in a list becomes `undefined`, which is then told as whatever else isn't a description there.
+  return Array.from(value);
 };
 
 const TREATIES: Treaty[] = ['war', 'peace', 'ceasefire', 'alliance'];
 
 /** The largest `count` an opening unit may have: more than this on one tile is a slip of the hand. */
 export const MAX_UNIT_COUNT = 50;
+
+/** The largest `size` an opening city may have: `placeOpening` grows a city one citizen at a time. */
+export const MAX_CITY_SIZE = 50;
 
 /** The map's rows, north to south, each as its letters, without blank lines or the white space around each. */
 export const mapRows = (map: FixedMap): string[][] =>
@@ -82,13 +100,20 @@ export const mapRows = (map: FixedMap): string[][] =>
     // By code point, as the legend's letters are.
     .map((row: string): string[] => Array.from(row));
 
+// A description's own part: an object that isn't a list.
+const isDescription = (value: unknown): value is Record<string, any> =>
+  isObject(value) && !Array.isArray(value);
+
 /** Which ways a map goes round: both, but for an axis its `wrap` says `false` for. */
 export const wrapOf = (map: FixedMap): { x: boolean; y: boolean } => ({
-  x: (isObject(map?.wrap) ? map.wrap.x : undefined) !== false,
-  y: (isObject(map?.wrap) ? map.wrap.y : undefined) !== false,
+  x: (isDescription(map?.wrap) ? map.wrap.x : undefined) !== false,
+  y: (isDescription(map?.wrap) ? map.wrap.y : undefined) !== false,
 });
 
-/** Whether `position` is a tile of a map of this size. A world wraps, so it would answer for any position. */
+/**
+ * Whether `position` is a tile of a map of this size. A world that goes round answers for any position, so this asks
+ *  the map's own size.
+ */
 export const onMap = (
   position: Position,
   width: number,
@@ -137,8 +162,20 @@ export const checkMap = (map: FixedMap): string[] => {
     return ['the scenario has no map'];
   }
 
-  const problems: string[] = [],
-    rows = mapRows(map),
+  const problems: string[] = [];
+
+  try {
+    describeMap(problems, map);
+  } catch (error) {
+    // As `checkScenario` does: a width that is a symbol, say, can't even be put into words.
+    problems.push(`the map can't be read: ${said((error as Error)?.message)}`);
+  }
+
+  return problems;
+};
+
+const describeMap = (problems: string[], map: FixedMap): void => {
+  const rows = mapRows(map),
     legend: Record<string, unknown> = isObject(map.legend) ? map.legend : {};
 
   if (typeof map.id !== 'string' || map.id === '') {
@@ -154,16 +191,20 @@ export const checkMap = (map: FixedMap): string[] => {
   }
 
   const wrap = wrapOf(map),
-    wraps: { x?: unknown; y?: unknown } = isObject(map.wrap) ? map.wrap : {};
+    wraps: { x?: unknown; y?: unknown } = isDescription(map.wrap)
+      ? map.wrap
+      : {};
 
-  if (map.wrap !== undefined && !isObject(map.wrap)) {
+  if (map.wrap !== undefined && !isDescription(map.wrap)) {
     problems.push("the map's `wrap` is not a description");
   }
 
   (['x', 'y'] as const).forEach((axis): void => {
     if (wraps[axis] !== undefined && typeof wraps[axis] !== 'boolean') {
       problems.push(
-        `the map's \`wrap.${axis}\` is ${wraps[axis]}, and not true or false`
+        `the map's \`wrap.${axis}\` is ${said(
+          wraps[axis]
+        )}, and not true or false`
       );
     }
   });
@@ -177,7 +218,7 @@ export const checkMap = (map: FixedMap): string[] => {
   }
 
   if (typeof map.terrain !== 'string') {
-    return problems;
+    return;
   }
 
   if (rows.length !== map.height) {
@@ -215,8 +256,6 @@ export const checkMap = (map: FixedMap): string[] => {
         .join(', ')}`
     );
   }
-
-  return problems;
 };
 
 const checkPosition = (
@@ -245,9 +284,17 @@ const checkPosition = (
 };
 
 /** The city of `seat` that is its capital: the one marked, or the first listed. */
-export const capitalOf = (seat: Seat): OpeningCity | undefined =>
-  (seat.cities ?? []).find((city): boolean => city.capital === true) ??
-  (seat.cities ?? [])[0];
+export const capitalOf = (seat: Seat): OpeningCity | undefined => {
+  // Only what is a city: a list with a gap in it has `undefined` there, which `checkScenario` tells.
+  const cities = (Array.isArray(seat?.cities) ? seat.cities : []).filter(
+    (city: OpeningCity | undefined): boolean => isObject(city)
+  );
+
+  return (
+    cities.find((city: OpeningCity): boolean => city.capital === true) ??
+    cities[0]
+  );
+};
 
 /**
  * What is wrong with a scenario's description, one line for each problem, and none for one that can be played. It
@@ -257,11 +304,13 @@ export const capitalOf = (seat: Seat): OpeningCity | undefined =>
  * - every seat has a civilization no other seat has, and at least one leader, each a leader of that civilization;
  * - every start tile and city is on the map and on land, and every unit is on the map;
  * - no tile is claimed by two seats, as a start, a city or where a unit stands;
- * - no two cities share a name (whatever its case) or a tile, each has a size of at least 1, and a seat marks one
- *    capital at most;
+ * - no two cities share a name (whatever its case) or a tile, each has a size from 1 to `MAX_CITY_SIZE`, and a seat
+ *    marks one capital at most, with `true` or `false`;
+ * - a seat's `choosable` is `true` or `false`;
  * - a unit's count is a whole number from 1 to `MAX_UNIT_COUNT`, and a seat's gold a whole number of 0 or more;
  * - relations are between two different seats, each pair once;
- * - the calendar moves forwards, and ends no earlier than it begins;
+ * - the calendar moves forwards, and ends, if it has a last year, in a year that is a number no earlier than its
+ *    first;
  * - no two classes the scenario names share a name, as saves, seats and translations all go by it.
  */
 export const checkScenario = (scenario: Scenario): string[] => {
@@ -276,7 +325,7 @@ export const checkScenario = (scenario: Scenario): string[] => {
   } catch (error) {
     // Each shape of bad description is meant to be told above: this is for the one nobody thought of.
     problems.push(
-      `the description can't be read: ${(error as Error)?.message ?? error}`
+      `the description can't be read: ${said((error as Error)?.message)}`
     );
   }
 
@@ -415,6 +464,14 @@ const describe = (problems: string[], scenario: Scenario): void => {
       }
     });
 
+    if (typeof seat.choosable !== 'boolean') {
+      problems.push(
+        `${who} has a \`choosable\` of ${said(
+          seat.choosable
+        )}, and not true or false`
+      );
+    }
+
     if (position(`the start of ${who}`, seat.start, true)) {
       claim(index, `the start of ${who}`, seat.start);
     }
@@ -460,11 +517,25 @@ const describe = (problems: string[], scenario: Scenario): void => {
         cityTiles.add(at(city.at));
       }
 
+      if (city.capital !== undefined && typeof city.capital !== 'boolean') {
+        problems.push(
+          `${what} has a \`capital\` of ${said(
+            city.capital
+          )}, and not true or false`
+        );
+      }
+
       if (
         city.size !== undefined &&
-        (!Number.isInteger(city.size) || city.size < 1)
+        (!Number.isInteger(city.size) ||
+          city.size < 1 ||
+          city.size > MAX_CITY_SIZE)
       ) {
-        problems.push(`${what} has a size of ${city.size}`);
+        problems.push(
+          `${what} has a size of ${said(
+            city.size
+          )}, which is not a whole number from 1 to ${MAX_CITY_SIZE}`
+        );
       }
 
       listOf<unknown>(
@@ -590,7 +661,11 @@ const describe = (problems: string[], scenario: Scenario): void => {
       problems.push(`the calendar has ${yearsPerTurn} years to a turn`);
     }
 
-    if (lastYear !== undefined && !(lastYear >= firstYear)) {
+    if (lastYear !== undefined && !Number.isFinite(lastYear)) {
+      problems.push(
+        `the calendar's last year is ${said(lastYear)}, and not a number`
+      );
+    } else if (lastYear !== undefined && !(lastYear >= firstYear)) {
       problems.push(
         `the calendar's last year, ${lastYear}, is before its first, ${firstYear}`
       );
@@ -603,7 +678,7 @@ export const assertScenario = (scenario: Scenario): void => {
   const problems = checkScenario(scenario);
 
   if (problems.length > 0) {
-    throw new ScenarioError(String(scenario?.id), problems);
+    throw new ScenarioError(said(scenario?.id), problems);
   }
 };
 
