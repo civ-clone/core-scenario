@@ -1,5 +1,196 @@
 # core-scenario
 
-What a scenario is, for any civ-clone game: a fixed map, the participants and their start tiles, and the position the game opens in (cities, units, advances, treaties), described as data, with the rules that put it in place. It holds no scenario's own data.
+Scenarios for [civ-clone](https://github.com/civ-clone): a fixed map, fixed seats and the position a game opens in,
+described as data, with the rules and functions that put them in place.
 
-Not built yet: this repository has only been started. See civ-clone/web-renderer#2124.
+A scenario is a plugin loaded on top of a rule set. This package is the part every scenario shares. It holds no
+scenario's own data and knows no rule set: a scenario's own packages hold its description and the few lines of glue
+that tie it to the rule set it is played on. The design is tracked in
+[civ-clone/web-renderer#2124](https://github.com/civ-clone/web-renderer/issues/2124).
+
+## What's in it
+
+| Export | What it is |
+| - | - |
+| `Scenario`, `FixedMap`, `Seat`, `OpeningCity`, `OpeningUnit`, `Relation`, `Treaty`, `Calendar`, `Position` | The description, as plain data. Classes stand for kinds of thing |
+| `seatOf(scenario, player)` | The seat a player has, by its civilization, or `undefined` |
+| `fixedMap(map)` | A `Generator` class for a map, which keeps its own size and grid whatever the setup asks for |
+| `scenarioRules(scenario, game)` | The rules that put the map, the start tiles and the calendar in place |
+| `scenarioRuleIds(id)`, `yearOf(calendar, turn)`, `LAST_YEAR_REASON` | Those rules' ids, the calendar's arithmetic, and why a game that reaches its last year ends |
+| `placeOpening(scenario, game, world, players, glue)` | Places the opening position, once everyone is seated |
+| `checkOpening(scenario, game, world, players, glue)` | What stops an opening being placed in this game, changing nothing |
+| `ScenarioGlue` | The functions a rule set's glue supplies to `placeOpening` |
+| `checkScenario(scenario)`, `assertScenario(scenario)`, `checkMap(map)` | What is wrong with a description, with no game needed: for a scenario's own tests |
+| `ScenarioError` | Thrown with every problem found, in `problems` |
+| `removeContent(game, registry, Classes)`, `keepOnlyContent(game, registry, Kept)`, `keepLoadable(game, ...Classes)` | Take content out of a game, and keep it loadable from a save |
+| `mapRows`, `terrainAt`, `onMap`, `capitalOf`, `sameName` | Small helpers the checks use |
+
+## The description
+
+```ts
+import { Scenario } from '@civ-clone/core-scenario';
+
+export const threeKingdoms: Scenario = {
+  // Begins every rule's id: use the plugin's own id.
+  id: 'three-kingdoms',
+  map: {
+    // What the world records and a save keeps. Never change it once a save exists.
+    id: 'three-kingdoms-map',
+    topologyId: 'square',
+    width: 8,
+    height: 6,
+    // One letter a tile, one line a row. Blank lines and indentation are ignored.
+    terrain: `
+      OOOOOOOO
+      OGGPHOGO
+      OGRGGOGO
+      OGGFGOGO
+      OGGGGOOO
+      OOOOOOOO
+    `,
+    legend: { F: Forest, G: Grassland, H: Hills, O: Ocean, P: Plains, R: River },
+  },
+  seats: [
+    {
+      civilization: Wei,
+      // The first is the default.
+      leaders: [CaoCao, CaoPi],
+      // Whether a person may play it.
+      choosable: true,
+      start: { x: 1, y: 1 },
+      cities: [
+        {
+          name: 'Luoyang',
+          at: { x: 1, y: 1 },
+          capital: true,
+          size: 3,
+          improvements: [Palace, CityWalls],
+        },
+        { name: 'Xuchang', at: { x: 3, y: 3 } },
+      ],
+      units: [{ type: Spearman, at: { x: 1, y: 1 }, count: 2 }],
+      advances: [BronzeWorking, Alphabet],
+      gold: 250,
+      government: Monarchy,
+    },
+    {
+      civilization: Wu,
+      leaders: [SunQuan],
+      choosable: false,
+      start: { x: 6, y: 2 },
+    },
+  ],
+  // Seats in no relation haven't met. A relation with no treaty is a meeting alone.
+  relations: [{ between: [Wei, Wu], treaty: 'peace' }],
+  // Turn 1 is 194, a year a turn, and the game ends with the turn in 280.
+  calendar: { firstYear: 194, yearsPerTurn: 1, lastYear: 280 },
+};
+```
+
+- **Positions** count from 0 at the west and north edges.
+- **The capital** is the city marked `capital`, or the first listed. It is founded first, so a rule set that gives a
+  player's first city its palace gives it to that one. An improvement the rule set has already given a city isn't
+  given again, so listing the palace is harmless.
+- **Units** are supported by no city, as a rule set's starting units are.
+- **Advances** are added as starting advances, not discoveries.
+- **`relations`, `calendar`** and everything about a seat past `start` may be left out.
+
+## Using it
+
+As the plugin loads, register the rules. A bad description throws a `ScenarioError` here, listing everything wrong
+with it:
+
+```ts
+import { scenarioRules } from '@civ-clone/core-scenario';
+
+game.rules.register(...scenarioRules(threeKingdoms, game));
+```
+
+| Rule | Id | What it does |
+| - | - | - |
+| `PickGenerator`, `High` | `<id>:world-generator/pick` | The world is the scenario's map |
+| `PickStartTile`, `High` | `<id>:player/pick-start-tile` | Each seat starts on its start tile. A player with no seat is left to the rule set |
+| `Year`, `High` | `<id>:turn/year` | The scenario's calendar, if it has one |
+| `End` | `<id>:turn/end/last-year` | The game ends, for the reason `date` and with no winner, if the calendar has a last year |
+
+The rule sets' own rules for picking a generator and a start tile have no ids, and nor has Civilization's calendar,
+so they can't be replaced. These answer first, the game takes the first answer, and the rule set's rules still run.
+
+Then, once every player is seated and before the first turn, the glue places the opening:
+
+```ts
+import { placeOpening } from '@civ-clone/core-scenario';
+
+placeOpening(threeKingdoms, game, world, players, glue);
+```
+
+It checks everything first: the description, that the world came from the scenario's map, that every seat has a
+player, that every city's tile is land and free, and that the glue has each function needed. If anything is wrong it
+throws a `ScenarioError` listing every problem, **before changing anything**. Past that point, a throw from the rule
+set's own rules leaves the position part placed.
+
+## What the glue must supply
+
+The glue is a small package per scenario and rule set. It does what needs the rule set's own packages:
+
+1. **Call `placeOpening` at the right moment.** In Civilization that is a `Seated` rule of civ1-player. That hook runs
+   with no catch, so catch a `ScenarioError` there and decide what becomes of the game.
+2. **The `ScenarioGlue` functions**, each needed only if the description uses it:
+
+   | Function | Needed for | In Civilization and Civilization II |
+   | - | - | - |
+   | `makeContact(player, other)` | Any relation | base-diplomacy-interaction-contact's `makeContact` |
+   | `makeTreaty(treaty, player, other)` | A relation with a treaty | base-diplomacy's `declareWar`, `makePeace`, `makeCeasefire`, `makeAlliance` |
+   | `setGold(player, gold)` | A seat with `gold` | The player's treasury of base-city-yield-gold's `Gold` |
+   | `foundCity(player, tile, name)` | Never: optional | A rule set whose founding is more than making a `City` |
+
+3. **Switch off what the rule set does for a random start** and the scenario doesn't want: the units every player is
+   given, and any balancing of starts.
+4. **Anything that replaces content**, with `removeContent` or `keepOnlyContent` so saves still load.
+
+[docs/writing-a-scenario.md](docs/writing-a-scenario.md) has the rule ids and the traps for Civilization.
+
+## Replacing content
+
+Taking a class out of a registry stops it being offered. It doesn't stop it entering play: a goody hut or the
+barbarians can still make a unit no city can build. A save names things by class, and a game only knows the classes
+still in its registries, so a save holding such a unit couldn't be loaded
+([civ-clone/web-renderer#2355](https://github.com/civ-clone/web-renderer/issues/2355)). These keep what they take out
+known to the game's saves:
+
+```ts
+import { keepLoadable, keepOnlyContent, removeContent } from '@civ-clone/core-scenario';
+
+// Only these advances are left to research.
+keepOnlyContent(game, game.advances, [Alphabet, BronzeWorking, Masonry]);
+
+// No city can build these any more.
+removeContent(game, game.availableCityBuildItems, [Chariot, Colosseum]);
+
+// A unit the scenario places and nobody can build is in no registry at all.
+keepLoadable(game, Envoy);
+```
+
+## What it leaves out
+
+- **The hook that calls `placeOpening`.** Each rule set has its own moment for it, and Civilization II has none yet.
+- **Diplomacy and the treasury.** The functions are the rule sets', so they come through `ScenarioGlue`.
+- **Who plays.** `choosable` and `leaders` describe the seats, but seating the players is the host's: the page's
+  setup decides who sits where.
+- **Registering civilizations, units, buildings and advances of a scenario's own.** That is ordinary plugin work.
+- **Layered maps for the hexagonal grid** (core-terrain-layers). `FixedMap` is one letter a tile for now, on any grid.
+- **Anything but terrain on the map.** A generator returns terrain only: no huts, roads or rivers along edges.
+- **Edges.** Every world wraps both ways today, a scenario's too.
+- **Rolling back.** Checking comes first, but a failure part way through placing can't be undone.
+- **Colours far enough apart.** That is the renderer's check.
+
+## Building
+
+```sh
+pnpm install --ignore-scripts
+npm run build
+npm test
+```
+
+The compiled `.js`, `.d.ts` and `.js.map` files are committed beside each `.ts`, so run `npm run build` before
+committing.

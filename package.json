@@ -1,0 +1,83 @@
+{
+  "name": "@civ-clone/core-scenario",
+  "version": "0.1.0",
+  "description": "Scenarios for civ-clone: a fixed map, fixed seats and an opening position (cities, units, advances, gold, treaties) described as data, with the rules and functions that put them in place on any rule set. It holds no scenario's own data and knows no rule set.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/civ-clone/core-scenario.git"
+  },
+  "bugs": {
+    "url": "https://github.com/civ-clone/core-scenario/issues"
+  },
+  "homepage": "https://github.com/civ-clone/core-scenario#readme",
+  "keywords": [
+    "typescript",
+    "civilization",
+    "scenario"
+  ],
+  "author": "dom111 <dom111@users.noreply.github.com>",
+  "license": "MIT",
+  "private": false,
+  "files": [
+    "*.ts",
+    "*.js",
+    "*.js.map",
+    "docs/*.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "npm run ts:compile && npm run prettier:format",
+    "prettier:check": "prettier --config .prettierrc --check '**/*.ts'",
+    "prettier:format": "prettier --config .prettierrc '**/*.ts' --write",
+    "test": "ts-mocha ./tests/*.test.ts",
+    "ts:compile": "tsc --build tsconfig.json"
+  },
+  "devDependencies": {
+    "@civ-clone/core-city": "^0.1.29",
+    "@civ-clone/core-city-growth": "^0.1.6",
+    "@civ-clone/core-city-improvement": "^0.1.9",
+    "@civ-clone/core-civilization": "^0.1.10",
+    "@civ-clone/core-data-object": "^0.1.20",
+    "@civ-clone/core-game": "^0.1.20",
+    "@civ-clone/core-game-year": "^0.1.6",
+    "@civ-clone/core-government": "^0.1.7",
+    "@civ-clone/core-player": "^0.1.10",
+    "@civ-clone/core-rule": "^0.1.13",
+    "@civ-clone/core-save-game": "^0.1.27",
+    "@civ-clone/core-science": "^0.1.11",
+    "@civ-clone/core-terrain": "^0.1.4",
+    "@civ-clone/core-turn-based-game": "^0.1.10",
+    "@civ-clone/core-unit": "^0.1.38",
+    "@civ-clone/core-world": "^0.1.27",
+    "@civ-clone/core-world-generator": "^0.1.12",
+    "@types/chai": "^4.0.0",
+    "@types/mocha": "^10.0.0",
+    "@types/node": "^16.0.0",
+    "chai": "^4.0.0",
+    "mocha": "^10.0.0",
+    "prettier": "^2.8.8",
+    "ts-mocha": "^10.0.0",
+    "typescript": "^4.0.0"
+  },
+  "peerDependencies": {
+    "@civ-clone/core-city": "^0.1.29",
+    "@civ-clone/core-city-growth": "^0.1.6",
+    "@civ-clone/core-city-improvement": "^0.1.9",
+    "@civ-clone/core-civilization": "^0.1.10",
+    "@civ-clone/core-data-object": "^0.1.20",
+    "@civ-clone/core-game": "^0.1.20",
+    "@civ-clone/core-game-year": "^0.1.6",
+    "@civ-clone/core-government": "^0.1.7",
+    "@civ-clone/core-player": "^0.1.10",
+    "@civ-clone/core-rule": "^0.1.13",
+    "@civ-clone/core-science": "^0.1.11",
+    "@civ-clone/core-terrain": "^0.1.4",
+    "@civ-clone/core-turn-based-game": "^0.1.10",
+    "@civ-clone/core-unit": "^0.1.38",
+    "@civ-clone/core-world": "^0.1.27",
+    "@civ-clone/core-world-generator": "^0.1.12"
+  }
+}
