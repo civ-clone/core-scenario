@@ -9,6 +9,7 @@ const High_1 = require("@civ-clone/core-rule/Priorities/High");
 const PickGenerator_1 = require("@civ-clone/core-world-generator/Rules/PickGenerator");
 const PickStartTile_1 = require("@civ-clone/core-world-generator/Rules/PickStartTile");
 const Year_1 = require("@civ-clone/core-game-year/Rules/Year");
+const arrivals_1 = require("./arrivals");
 const checks_1 = require("./checks");
 const endGame_1 = require("@civ-clone/core-turn-based-game/lib/endGame");
 const fixedMap_1 = require("./fixedMap");
@@ -45,6 +46,7 @@ exports.yearOf = yearOf;
  * - `Year`, if the scenario has a calendar: turn 1 is its first year.
  * - `End`, if the calendar has a last year: the game ends, for the calendar's reason or `LAST_YEAR_REASON` and with no winner, with the turn
  *    that reaches it. The rule set's own end date isn't touched: replace or disable that by its id.
+ * - `TurnStart` of a player, one for each arrival (`arrivalRules`), at the usual priority.
  */
 const scenarioRules = (scenario, game) => {
     (0, checks_1.assertScenario)(scenario);
@@ -55,6 +57,7 @@ const scenarioRules = (scenario, game) => {
             const { start } = (0, Scenario_1.seatOf)(scenario, player);
             return world.get(start.x, start.y);
         })),
+        ...(0, arrivals_1.default)(scenario, game),
     ];
     if (calendar === undefined) {
         return rules;

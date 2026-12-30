@@ -17,6 +17,8 @@ that tie it to the rule set it is played on. The design is tracked in
 | `fixedMap(map)` | A `Generator` class for a map, which keeps its own size and grid whatever the setup asks for |
 | `scenarioRules(scenario, game)` | The rules that put the map, the start tiles and the calendar in place |
 | `scenarioRuleIds(id)`, `yearOf(calendar, turn)`, `LAST_YEAR_REASON` | Those rules' ids, the calendar's arithmetic (turn 1 is the first year, and so is anything before it), and why a game that reaches its last year ends, unless its calendar gives a reason of its own: `scenario-ended` |
+| `Arrival`, `arrivalRules(scenario, game)`, `arrivalRuleId(id, arrival)`, `ARRIVED_EVENT` | Units that come in a later turn: `scenarioRules` makes the rules. The engine emits `scenario:arrived` with the player, the arrival's id and the units |
+| `yearOfDate({ year, month, day, hour })`, `daysPerTurn(days, year)`, `daysInYear(year)` | A calendar in days or hours, by the Julian calendar: a date as a year with a fraction, and a turn as part of one |
 | `placeOpening(scenario, game, world, players, glue)` | Places the opening position, once everyone is seated |
 | `checkOpening(scenario, game, world, players, glue)` | What stops an opening being placed in this game, changing nothing |
 | `endRefused(game)`, `REFUSED_REASON` | Ends a game whose opening was refused, with no winner and for the reason `scenario-refused`: for the glue's catch |
@@ -145,6 +147,7 @@ game.rules.register(...scenarioRules(threeKingdoms, game));
 | `PickStartTile`, `High` | `<id>:player/pick-start-tile` | Each seat starts on its start tile. A player with no seat is left to the rule set |
 | `Year`, `High` | `<id>:turn/year` | The scenario's calendar, if it has one |
 | `End` | `<id>:turn/end/last-year` | The game ends, for the reason `scenario-ended` or the calendar's own and with no winner, if the calendar has a last year |
+| `TurnStart` | `<id>:player/turn-start/arrival/<arrival id>` | An arrival's units are put on the map, on the nearest tile that isn't someone else's |
 
 The rule sets' own rules for picking a generator and a start tile have no ids, and nor has Civilization's calendar,
 so they can't be replaced. These answer first, the game takes the first answer, and the rule set's rules still run.

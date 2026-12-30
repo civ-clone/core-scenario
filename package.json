@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/core-scenario",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Scenarios for civ-clone: a fixed map, fixed seats and an opening position (cities, units, advances, gold, treaties) described as data, with the rules and functions that put them in place on any rule set. It holds no scenario's own data and knows no rule set.",
   "main": "index.js",
   "types": "index.d.ts",

@@ -1,4 +1,5 @@
 import {
+  Arrival,
   FixedMap,
   OpeningCity,
   OpeningTileImprovements,
@@ -89,6 +90,9 @@ const REASON = /^[a-z]+(-[a-z]+)*$/;
 
 /** Why a game whose opening was refused ended (`GameResult#reason`), when the glue ends it with `endRefused`. */
 export const REFUSED_REASON = 'scenario-refused';
+
+/** What an arrival's id must be. */
+const ARRIVAL_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const TREATIES: Treaty[] = ['war', 'peace', 'ceasefire', 'alliance'];
 
@@ -317,6 +321,8 @@ export const capitalOf = (seat: Seat): OpeningCity | undefined => {
  * - a unit's count is a whole number from 1 to `MAX_UNIT_COUNT`, and a seat's gold a whole number of 0 or more;
  * - relations are between two different seats, each pair once;
  * - tile improvements are on the map, each tile once, with at least one class and none twice;
+ * - each arrival has an id of its own, a seat's civilization, a turn from 2 and at least one unit, each as an opening's
+ *    units are;
  * - the calendar moves forwards, and ends, if it has a last year, in a year that is a number no earlier than its
  *    first, for a reason, if it gives one, of lower-case words joined by hyphens that isn't
  *    `REFUSED_REASON`, and only with a last year;
@@ -415,6 +421,39 @@ const describe = (problems: string[], scenario: Scenario): void => {
         problems.push(`${what} is at ${at(where)}, where ${claimed.what} is`);
       }
     };
+
+  // A unit of `who`'s; `placed` is told of one that is on the map.
+  const describeUnit = (
+    unit: OpeningUnit,
+    nth: number,
+    who: string,
+    placed: (what: string) => void
+  ): void => {
+    if (!isObject(unit)) {
+      problems.push(`unit ${nth} of ${who} is not a description`);
+
+      return;
+    }
+
+    const what = `a ${nameOf(unit.type)} of ${who}`;
+
+    note(unit.type, `the type of a unit of ${who}`);
+
+    if (position(what, unit.at, false)) {
+      placed(what);
+    }
+
+    if (
+      unit.count !== undefined &&
+      (!Number.isInteger(unit.count) ||
+        unit.count < 1 ||
+        unit.count > MAX_UNIT_COUNT)
+    ) {
+      problems.push(
+        `${what} has a count of ${unit.count}, which is not a whole number from 1 to ${MAX_UNIT_COUNT}`
+      );
+    }
+  };
 
   seats.forEach((seat: Seat, index: number): void => {
     if (!isObject(seat)) {
@@ -557,32 +596,10 @@ const describe = (problems: string[], scenario: Scenario): void => {
     });
 
     listOf<OpeningUnit>(problems, `the units of ${who}`, seat.units).forEach(
-      (unit: OpeningUnit, nth: number): void => {
-        if (!isObject(unit)) {
-          problems.push(`unit ${nth} of ${who} is not a description`);
-
-          return;
-        }
-
-        const what = `a ${nameOf(unit.type)} of ${who}`;
-
-        note(unit.type, `the type of a unit of ${who}`);
-
-        if (position(what, unit.at, false)) {
-          claim(index, what, unit.at);
-        }
-
-        if (
-          unit.count !== undefined &&
-          (!Number.isInteger(unit.count) ||
-            unit.count < 1 ||
-            unit.count > MAX_UNIT_COUNT)
-        ) {
-          problems.push(
-            `${what} has a count of ${unit.count}, which is not a whole number from 1 to ${MAX_UNIT_COUNT}`
-          );
-        }
-      }
+      (unit: OpeningUnit, nth: number): void =>
+        describeUnit(unit, nth, who, (what: string): void =>
+          claim(index, what, unit.at)
+        )
     );
 
     listOf<unknown>(problems, `the advances of ${who}`, seat.advances).forEach(
@@ -697,6 +714,63 @@ const describe = (problems: string[], scenario: Scenario): void => {
       }
 
       pairs.add(pair);
+    }
+  );
+
+  const arrivalIds = new Set<string>();
+
+  listOf<Arrival>(problems, 'the arrivals', scenario.arrivals).forEach(
+    (arrival: Arrival, index: number): void => {
+      if (!isObject(arrival)) {
+        problems.push(`arrival ${index} is not a description`);
+
+        return;
+      }
+
+      const { id, civilization, turn } = arrival,
+        named = typeof id === 'string' && ARRIVAL_ID.test(id),
+        what = named ? `the arrival '${id}'` : `arrival ${index}`;
+
+      if (!named) {
+        problems.push(
+          `${what} needs an id of lower-case words and digits joined by hyphens`
+        );
+      } else if (arrivalIds.has(id)) {
+        problems.push(`more than one arrival is '${id}'`);
+      } else {
+        arrivalIds.add(id);
+      }
+
+      if (
+        !seats.some(
+          (seat: Seat): boolean =>
+            isObject(seat) && seat.civilization === civilization
+        )
+      ) {
+        problems.push(
+          `${what} is of ${nameOf(civilization)}, which has no seat`
+        );
+      }
+
+      if (!Number.isInteger(turn) || turn < 2) {
+        problems.push(
+          `${what} is in turn ${said(turn)}, and not a whole number from 2`
+        );
+      }
+
+      const units = listOf<OpeningUnit>(
+        problems,
+        `the units of ${what}`,
+        arrival.units
+      );
+
+      if (units.length === 0) {
+        problems.push(`${what} has no units`);
+      }
+
+      units.forEach((unit: OpeningUnit, nth: number): void =>
+        describeUnit(unit, nth, what, (): void => {})
+      );
     }
   );
 

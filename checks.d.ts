@@ -69,6 +69,8 @@ export declare const capitalOf: (seat: Seat) => OpeningCity | undefined;
  * - a unit's count is a whole number from 1 to `MAX_UNIT_COUNT`, and a seat's gold a whole number of 0 or more;
  * - relations are between two different seats, each pair once;
  * - tile improvements are on the map, each tile once, with at least one class and none twice;
+ * - each arrival has an id of its own, a seat's civilization, a turn from 2 and at least one unit, each as an opening's
+ *    units are;
  * - the calendar moves forwards, and ends, if it has a last year, in a year that is a number no earlier than its
  *    first, for a reason, if it gives one, of lower-case words joined by hyphens that isn't
  *    `REFUSED_REASON`, and only with a last year;

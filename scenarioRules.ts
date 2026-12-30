@@ -13,6 +13,7 @@ import Tile from '@civ-clone/core-world/Tile';
 import Turn from '@civ-clone/core-turn-based-game/Turn';
 import World from '@civ-clone/core-world/World';
 import Year from '@civ-clone/core-game-year/Rules/Year';
+import arrivalRules from './arrivals';
 import { assertScenario } from './checks';
 import endGame from '@civ-clone/core-turn-based-game/lib/endGame';
 import fixedMap from './fixedMap';
@@ -54,6 +55,7 @@ export const yearOf = (
  * - `Year`, if the scenario has a calendar: turn 1 is its first year.
  * - `End`, if the calendar has a last year: the game ends, for the calendar's reason or `LAST_YEAR_REASON` and with no winner, with the turn
  *    that reaches it. The rule set's own end date isn't touched: replace or disable that by its id.
+ * - `TurnStart` of a player, one for each arrival (`arrivalRules`), at the usual priority.
  */
 export const scenarioRules = (scenario: Scenario, game: Game): Rule[] => {
   assertScenario(scenario);
@@ -81,6 +83,7 @@ export const scenarioRules = (scenario: Scenario, game: Game): Rule[] => {
           return world.get(start.x, start.y);
         })
       ),
+      ...arrivalRules(scenario, game),
     ];
 
   if (calendar === undefined) {
