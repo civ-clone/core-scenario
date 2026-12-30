@@ -41,6 +41,7 @@ export declare const yearOf: (
  * - `Year`, if the scenario has a calendar: turn 1 is its first year.
  * - `End`, if the calendar has a last year: the game ends, for the calendar's reason or `LAST_YEAR_REASON` and with no winner, with the turn
  *    that reaches it. The rule set's own end date isn't touched: replace or disable that by its id.
+ * - `TurnStart` of a player, one for each arrival (`arrivalRules`), at the usual priority.
  */
 export declare const scenarioRules: (scenario: Scenario, game: Game) => Rule[];
 export default scenarioRules;

@@ -100,6 +100,22 @@ export interface Calendar {
    */
   lastYearReason?: string;
 }
+/** Units that come once the game is under way: a reserve, a rearguard, a fleet from home. */
+export interface Arrival {
+  /** Unique in the scenario: lower-case words and digits joined by hyphens. */
+  id: string;
+  /** Whose they are: the civilization of a seat. */
+  civilization: typeof Civilization;
+  /** They come as the seat's turn starts in this turn, 2 or later: what is there on turn 1 is the opening's. */
+  turn: number;
+  /** Each by its tile, or the nearest it can stand on when someone else is there. */
+  units: OpeningUnit[];
+  /**
+   * What the units can stand on besides one of their player's cities: what their own tile is, if not given. Say
+   *  `water` for ships bound for a port, whose tile is land and may be someone else's by then.
+   */
+  over?: 'land' | 'water';
+}
 /** What has been built on one tile as the game opens: roads, irrigation, mines, whatever the rule set has. */
 export interface OpeningTileImprovements {
   position: Position;
@@ -120,6 +136,7 @@ export interface Scenario {
   calendar?: Calendar;
   /** Roads and the like that are there as the game opens, on any tile of the map, a city's or nobody's. */
   tileImprovements?: OpeningTileImprovements[];
+  arrivals?: Arrival[];
 }
 /**
  * The seat `player` has in `scenario`, by its civilization, or `undefined` for a player that isn't one of the
