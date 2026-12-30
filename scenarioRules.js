@@ -65,7 +65,11 @@ const scenarioRules = (scenario, game) => {
     rules.push(new Year_1.default(ids.year, new High_1.default(), new Effect_1.default((turn) => (0, exports.yearOf)(calendar, turn))));
     const { lastYear } = calendar;
     if (lastYear !== undefined) {
-        rules.push(new End_1.default(ids.lastYear, new Criterion_1.default((turn) => game.year.value(turn.value()) >= lastYear), new Effect_1.default((turn) => {
+        rules.push(new End_1.default(ids.lastYear, new Criterion_1.default((turn) => 
+        // A calendar of days or hours has years with fractions, and the same moment reached by adding up turns can
+        //  come out a hair under the one it was given as: near enough is reached.
+        game.year.value(turn.value()) + calendar.yearsPerTurn / 1e6 >=
+            lastYear), new Effect_1.default((turn) => {
             var _a;
             (0, endGame_1.default)((_a = calendar === null || calendar === void 0 ? void 0 : calendar.lastYearReason) !== null && _a !== void 0 ? _a : exports.LAST_YEAR_REASON, null, game.gameResult, game.rules, turn);
         })));

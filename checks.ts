@@ -758,6 +758,15 @@ const describe = (problems: string[], scenario: Scenario): void => {
         );
       }
 
+      if (
+        arrival.over !== undefined &&
+        !['land', 'water'].includes(arrival.over)
+      ) {
+        problems.push(
+          `${what} is \`over\` ${said(arrival.over)}, and not land or water`
+        );
+      }
+
       const units = listOf<OpeningUnit>(
         problems,
         `the units of ${what}`,

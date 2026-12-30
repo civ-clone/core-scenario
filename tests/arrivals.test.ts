@@ -1,17 +1,24 @@
 import {
   ARRIVED_EVENT,
+  ArrivalCome,
+  arrivalsCome,
   arrivalRuleId,
   checkScenario,
   daysPerTurn,
   yearOf,
   yearOfDate,
 } from '../index';
+import City from '@civ-clone/core-city/City';
 import { Arrival } from '../Scenario';
 import Player from '@civ-clone/core-player/Player';
 import TurnStart from '@civ-clone/core-player/Rules/TurnStart';
 import Unit from '@civ-clone/core-unit/Unit';
 import { Junk, Shu, Spearman, Wei, Yan, scenario, setUp } from './lib/setUp';
 import { expect } from 'chai';
+import { save } from '@civ-clone/core-save-game/save';
+import scenarioRules from '../scenarioRules';
+import End from '@civ-clone/core-turn-based-game/Rules/End';
+import Game from '@civ-clone/core-game/Game';
 
 const RESERVE: Arrival = {
     id: 'the-reserve',
@@ -95,6 +102,51 @@ describe('arrivals', (): void => {
     expect(world.get(2, 1).getNeighbours().includes(tile)).true;
   });
 
+  it('come once even if the same turn is started again, as a host may after a load', async (): Promise<void> => {
+    const { game, places, players, turn } = await playing();
+
+    turn();
+    turn();
+    turn();
+    game.rules.process(TurnStart, players[0]);
+
+    expect(places(players[0])).length(3);
+    expect(game.classes.get('ArrivalCome')).equal(ArrivalCome);
+    expect(
+      game
+        .extension(arrivalsCome)
+        .entries()
+        .map((come) => come.arrival())
+    ).eql(['the-reserve']);
+
+    game.engine.registerPlugins({ '@civ-clone/core-scenario': 'test' });
+
+    // Loaded, a game has the record and nothing else to go by.
+    const file = JSON.parse(
+      JSON.stringify(save(game, { name: 'test', createdAt: 0 }))
+    );
+
+    expect(JSON.stringify(file)).contain('the-reserve');
+  });
+
+  it('bring ships bound for a port that has fallen to the water by it', async (): Promise<void> => {
+    const port = { x: 1, y: 1 },
+      { game, players, turn, world } = await playing([
+        { ...RESERVE, over: 'water', units: [{ type: Junk, at: port }] },
+      ]),
+      [wei, shu] = players;
+
+    new City(shu, world.get(1, 1), 'Luoyang', game.rules, game.workedTiles);
+    turn();
+    turn();
+    turn();
+
+    const [junk] = game.units.getByPlayer(wei);
+
+    expect(junk.tile().isWater()).true;
+    expect(junk.tile().getNeighbours().includes(world.get(1, 1))).true;
+  });
+
   it('don’t come for a player who is out of the game', async (): Promise<void> => {
     const { game, players, told, turn } = await playing();
 
@@ -170,6 +222,27 @@ describe('dates', (): void => {
       { year: 1066, month: 1, day: 1, hour: 24 },
       { year: 0, month: 1, day: 1 },
     ].forEach((date) => expect(() => yearOfDate(date)).throw(RangeError));
+  });
+
+  it('end a game in the turn that is the last day, however the fractions round', (): void => {
+    // Eight one-day turns from 14 October add up to a hair under 22 October.
+    const calendar = {
+        firstYear: yearOfDate({ year: 1066, month: 10, day: 14 }),
+        yearsPerTurn: daysPerTurn(1, 1066),
+        lastYear: yearOfDate({ year: 1066, month: 10, day: 22 }),
+      },
+      game = new Game();
+
+    expect(yearOf(calendar, 9)).below(calendar.lastYear);
+    game.rules.register(...scenarioRules({ ...scenario(), calendar }, game));
+
+    for (let turn = 1; turn <= 9; turn++) {
+      expect(game.gameResult.get(), String(turn)).null;
+      game.turn.increment();
+      game.rules.process(End, game.turn);
+    }
+
+    expect(game.gameResult.get()).not.null;
   });
 
   it('make a calendar of hours, whose turns are where they should be', (): void => {

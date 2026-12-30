@@ -44,6 +44,7 @@
     "@civ-clone/core-game-year": "^0.1.6",
     "@civ-clone/core-government": "^0.1.7",
     "@civ-clone/core-player": "^0.1.10",
+    "@civ-clone/core-registry": "^0.1.6",
     "@civ-clone/core-rule": "^0.1.13",
     "@civ-clone/core-science": "^0.1.11",
     "@civ-clone/core-terrain": "^0.1.4",

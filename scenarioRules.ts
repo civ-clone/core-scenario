@@ -105,7 +105,11 @@ export const scenarioRules = (scenario: Scenario, game: Game): Rule[] => {
       new End(
         ids.lastYear,
         new Criterion(
-          (turn: Turn): boolean => game.year.value(turn.value()) >= lastYear
+          (turn: Turn): boolean =>
+            // A calendar of days or hours has years with fractions, and the same moment reached by adding up turns can
+            //  come out a hair under the one it was given as: near enough is reached.
+            game.year.value(turn.value()) + calendar.yearsPerTurn / 1e6 >=
+            lastYear
         ),
         new Effect((turn: Turn): void => {
           endGame(

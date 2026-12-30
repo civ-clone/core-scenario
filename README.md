@@ -17,7 +17,7 @@ that tie it to the rule set it is played on. The design is tracked in
 | `fixedMap(map)` | A `Generator` class for a map, which keeps its own size and grid whatever the setup asks for |
 | `scenarioRules(scenario, game)` | The rules that put the map, the start tiles and the calendar in place |
 | `scenarioRuleIds(id)`, `yearOf(calendar, turn)`, `LAST_YEAR_REASON` | Those rules' ids, the calendar's arithmetic (turn 1 is the first year, and so is anything before it), and why a game that reaches its last year ends, unless its calendar gives a reason of its own: `scenario-ended` |
-| `Arrival`, `arrivalRules(scenario, game)`, `arrivalRuleId(id, arrival)`, `ARRIVED_EVENT` | Units that come in a later turn: `scenarioRules` makes the rules. The engine emits `scenario:arrived` with the player, the arrival's id and the units |
+| `Arrival`, `arrivalRules(scenario, game)`, `arrivalRuleId(id, arrival)`, `ARRIVED_EVENT` | Units that come in a later turn, once (the save says which have come): `scenarioRules` makes the rules. The engine emits `scenario:arrived` with the player, the arrival's id and the units |
 | `yearOfDate({ year, month, day, hour })`, `daysPerTurn(days, year)`, `daysInYear(year)` | A calendar in days or hours, by the Julian calendar: a date as a year with a fraction, and a turn as part of one |
 | `placeOpening(scenario, game, world, players, glue)` | Places the opening position, once everyone is seated |
 | `checkOpening(scenario, game, world, players, glue)` | What stops an opening being placed in this game, changing nothing |

@@ -110,6 +110,11 @@ export interface Arrival {
   turn: number;
   /** Each by its tile, or the nearest it can stand on when someone else is there. */
   units: OpeningUnit[];
+  /**
+   * What the units can stand on besides one of their player's cities: what their own tile is, if not given. Say
+   *  `water` for ships bound for a port, whose tile is land and may be someone else's by then.
+   */
+  over?: 'land' | 'water';
 }
 /** What has been built on one tile as the game opens: roads, irrigation, mines, whatever the rule set has. */
 export interface OpeningTileImprovements {

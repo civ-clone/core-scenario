@@ -466,6 +466,10 @@ const describe = (problems, scenario) => {
         if (!Number.isInteger(turn) || turn < 2) {
             problems.push(`${what} is in turn ${(0, exports.said)(turn)}, and not a whole number from 2`);
         }
+        if (arrival.over !== undefined &&
+            !['land', 'water'].includes(arrival.over)) {
+            problems.push(`${what} is \`over\` ${(0, exports.said)(arrival.over)}, and not land or water`);
+        }
         const units = listOf(problems, `the units of ${what}`, arrival.units);
         if (units.length === 0) {
             problems.push(`${what} has no units`);
